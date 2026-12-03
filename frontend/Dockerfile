@@ -1,4 +1,5 @@
-FROM node:22-bookworm-slim AS build
+# The build output is plain JS, so build natively instead of under QEMU.
+FROM --platform=$BUILDPLATFORM node:22-bookworm-slim AS build
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci
