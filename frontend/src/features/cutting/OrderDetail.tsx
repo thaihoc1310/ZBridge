@@ -6,7 +6,7 @@ import { Modal } from "../../components/ui/Modal";
 import { PERMISSIONS } from "../../lib/permissions";
 import { usePermissions } from "../../lib/session";
 import { useOrder, useOrderAction } from "./api";
-import { DuePill, linkButton, EmptyState, OrderStatusPill, ProgressBar, Spec } from "./components";
+import { DuePill, linkButton, EmptyState, OrderStatusPill, ProgressBar } from "./components";
 import { FilesPanel } from "./FilesPanel";
 import { formatDate } from "../../lib/format";
 import { formatMm } from "./format";
@@ -15,7 +15,7 @@ import { LineRow } from "./LineRow";
 import { useToast } from "./Toast";
 import type { CuttingLine, CuttingOrder } from "./types";
 
-type Confirm = { kind: "release" | "unassign"; line: CuttingLine } | { kind: "claim-all" } | { kind: "recall" } | null;
+type Confirm = { kind: "release" | "unassign"; line: CuttingLine } | { kind: "recall" } | null;
 
 export function OrderDetail({ id, seed, material, thickness, offline, onBack }: {
   id: string; seed?: CuttingOrder; material: string; thickness: string; offline: boolean; onBack: () => void;
@@ -43,7 +43,6 @@ function Detail({ order, material, thickness, offline }: { order: CuttingOrder; 
   const materials = material ? material.split(",") : [];
   const thicknesses = thickness ? thickness.split(",").map(Number) : [];
   const matches = (line: CuttingLine) => (!materials.length || materials.includes(line.material_id)) && (!thicknesses.length || thicknesses.includes(line.thickness_mm));
-  const openLines = order.lines.filter((line) => line.status === "OPEN");
   const holders = order.lines.filter((line) => line.status === "CLAIMED");
   const live = order.status === "OPEN";
   const busy = offline || action.isPending;
@@ -100,17 +99,14 @@ function Detail({ order, material, thickness, offline }: { order: CuttingOrder; 
 
       {/* Narrow: lines → drawings → history. Wide: lines + history left, drawings sticky on the right. */}
       <div className="grid gap-4 xl:grid-cols-2 xl:grid-rows-[auto_1fr] xl:items-start 2xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
-          <section aria-label="Các việc cắt" className="min-w-0 space-y-3 xl:col-start-1">
-            {live && canWork && openLines.length >= 2 && (
-              <Button variant="secondary" className="min-h-12 w-full justify-center sm:w-auto" disabled={busy} onClick={() => setConfirm({ kind: "claim-all" })}>Nhận tất cả {openLines.length} việc chưa ai nhận</Button>
-            )}
-            <ul className="space-y-3">
-              {order.lines.map((line) => (
-                <LineRow key={line.id} line={line} orderStatus={order.status} canWork={canWork} canWrite={canWrite} blocked={busy}
-                  pending={pendingPath.includes(line.id)} match={filtering && matches(line)} dim={filtering && !matches(line)} handlers={handlers} />
-              ))}
-            </ul>
-          </section>
+        <section aria-label="Các việc cắt" className="min-w-0 space-y-3 xl:col-start-1">
+          <ul className="space-y-3">
+            {order.lines.map((line) => (
+              <LineRow key={line.id} line={line} orderStatus={order.status} canWork={canWork} canWrite={canWrite} blocked={busy}
+                pending={pendingPath.includes(line.id)} match={filtering && matches(line)} dim={filtering && !matches(line)} handlers={handlers} />
+            ))}
+          </ul>
+        </section>
         <div className="min-w-0 xl:sticky xl:top-20 xl:col-start-2 xl:row-span-2 xl:row-start-1">
           {order.status === "RECALLED" && !canWrite
             ? <p className="card p-5 text-sm text-muted-foreground">Phiếu đã thu hồi nên bản vẽ không còn xem được.</p>
@@ -127,11 +123,6 @@ function Detail({ order, material, thickness, offline }: { order: CuttingOrder; 
         description={confirm?.kind === "unassign" ? `${confirm.line.claimed_by?.name ?? "Người nhận"} đang giữ việc ${confirm.line.no}. Việc sẽ về trạng thái chưa ai nhận.` : ""}>
         <div className="flex justify-end gap-3"><Button variant="ghost" onClick={close}>Hủy</Button>
           <Button variant="danger" loading={action.isPending} onClick={() => confirm?.kind === "unassign" && confirmed(lineAction(confirm.line, "unassign"))}>Gỡ người nhận</Button></div>
-      </Modal>
-      <Modal open={confirm?.kind === "claim-all"} onClose={close} title={`Nhận ${openLines.length} việc?`} description="Bạn sẽ nhận các việc chưa ai nhận sau đây:">
-        <ul className="mb-6 space-y-2 text-lg font-semibold">{openLines.map((line) => <li key={line.id} className="flex items-center gap-3"><span className="text-sm text-muted-foreground">#{line.no}</span><Spec line={line} /></li>)}</ul>
-        <div className="flex justify-end gap-3"><Button variant="ghost" onClick={close}>Hủy</Button>
-          <Button loading={action.isPending} onClick={() => confirmed("claim", { line_ids: openLines.map((line) => line.id), content_version: order.content_version })}>Nhận tất cả</Button></div>
       </Modal>
       <Modal open={confirm?.kind === "recall"} onClose={close} title={`Thu hồi ${order.code}?`} description="Phiếu sẽ dừng cắt và chuyển sang tab Thu hồi.">
         {holders.length > 0 && (
