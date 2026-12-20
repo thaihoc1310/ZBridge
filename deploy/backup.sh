@@ -2,6 +2,7 @@
 # Backs up what cannot be rebuilt from the repository:
 #   - the Postgres database (customers, debts, automations, users)
 #   - the encrypted Zalo session (losing it only costs a QR re-scan)
+#   - the uploaded cutting drawings (not recoverable from anywhere else)
 #
 # Everything is compressed, optionally encrypted, then optionally pushed to any
 # S3-compatible bucket via rclone (Cloudflare R2, Backblaze B2, AWS S3, ...).
@@ -127,6 +128,27 @@ else
   log "chưa có session Zalo (bot chưa liên kết) — bỏ qua"
 fi
 
+# ── Cutting drawings ─────────────────────────────────────────────────────────
+# A one-off backend container (the only service mounting the volume) works even
+# while the backend itself is down or restarting.
+# shortcut: full archive on every run; switch to an incremental copy once the
+# volume reaches a few GB, since every run keeps a whole copy for RETENTION_DAYS.
+CUTTING="$DEST_ABS/cutting-files-$STAMP.tgz$SUFFIX"
+CUTTING_STATE=$(compose run --rm --no-deps -T backend sh -c \
+  'if [ -n "$(ls -A /data/cutting-files)" ]; then echo has; else echo empty; fi' 2>/dev/null \
+  || echo error)
+if [ "$CUTTING_STATE" = has ] && compose run --rm --no-deps -T backend sh -c \
+     'tar czf - --warning=no-file-changed -C /data/cutting-files .; [ $? -le 1 ]' \
+     | encrypt "$CUTTING"; then
+  log "cutting files archived ($(stat -c %s "$CUTTING") bytes)"
+elif [ "$CUTTING_STATE" = empty ]; then
+  log "chưa có bản vẽ phiếu cắt — bỏ qua"
+else
+  rm -f "$CUTTING"
+  log "WARNING: không đọc được thư mục bản vẽ cắt — bỏ qua"
+  notify_failure "Backup bản vẽ phiếu cắt thất bại (backup database vẫn chạy tiếp)."
+fi
+
 # ── Off-site copy ────────────────────────────────────────────────────────────
 if [ -n "$REMOTE" ]; then
   log "uploading to $REMOTE"
@@ -142,6 +164,6 @@ else
   log "BACKUP_REMOTE trống — chỉ giữ bản local"
 fi
 
-find "$DEST_ABS" -type f \( -name 'postgres-*' -o -name 'zalo-session-*' \) \
+find "$DEST_ABS" -type f \( -name 'postgres-*' -o -name 'zalo-session-*' -o -name 'cutting-files-*' \) \
   -mtime "+$RETENTION_DAYS" -print -delete
 log "backup complete, giữ $RETENTION_DAYS ngày trong $DEST_ABS"

@@ -121,6 +121,7 @@ services:
       TZ: ${TZ:-Asia/Ho_Chi_Minh}
     volumes:
       - ./secrets:/run/secrets:ro
+      - cutting-files:/data/cutting-files
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -308,6 +309,7 @@ volumes:
   postgres-data:
   redis-data:
   zalo-session:
+  cutting-files:
 
 networks:
   internal:

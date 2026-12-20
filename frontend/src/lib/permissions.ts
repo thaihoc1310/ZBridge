@@ -31,6 +31,10 @@ export const PERMISSIONS = {
   userDelete: "user:delete",
   roleRead: "role:read",
   roleManage: "role:manage",
+  cuttingRead: "cutting:read",
+  cuttingWork: "cutting:work",
+  cuttingWrite: "cutting:write",
+  cuttingMaterialManage: "cutting_material:manage",
 } as const;
 
 export type PermissionCode = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];

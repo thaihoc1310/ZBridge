@@ -5,6 +5,7 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  Scissors,
   ScrollText,
   ShieldCheck,
   UsersRound,
@@ -46,6 +47,12 @@ const navItems: NavItem[] = [
     label: "Khách hàng",
     icon: UsersRound,
     permission: PERMISSIONS.customerRead,
+  },
+  {
+    to: "/cutting",
+    label: "Việc cắt",
+    icon: Scissors,
+    permission: PERMISSIONS.cuttingRead,
   },
   {
     to: "/activity",
@@ -105,7 +112,7 @@ export function AppShell() {
   return (
     <div className="min-h-screen bg-background">
       <header className="sticky top-0 z-40 border-b border-border/80 bg-background/90 backdrop-blur-xl">
-        <div className="mx-auto flex h-16 max-w-[1680px] items-center gap-6 px-4 sm:px-6 xl:px-8">
+        <div className="flex h-16 items-center gap-6 px-4 sm:px-6 xl:px-8">
           <Link
             to="/"
             aria-label="Về trang chủ"

@@ -60,6 +60,9 @@ class Settings(BaseSettings):
     google_oauth_redirect_uri: str | None = None
     google_api_timeout_seconds: float = 90.0
 
+    cutting_files_dir: str = "/data/cutting-files"
+    cutting_max_file_mb: int = 50
+
     # Operator alerting to Telegram.
     telegram_bot_token: str = ""
     telegram_chat_id: str = ""

@@ -1,0 +1,78 @@
+import { Check, ChevronsUpDown, Plus } from "lucide-react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { cn } from "../../../lib/cn";
+import { searchKey } from "../materials";
+
+export type Option = { value: string; label: string; leading?: ReactNode };
+
+/** Searchable, accent-insensitive select. `onCreate` adds a "＋ Thêm “text”" row. */
+export function Combobox({ options, value, onChange, placeholder, onCreate, invalid, disabled, label, current }: {
+  options: Option[]; value: string; onChange: (value: string) => void; placeholder: string;
+  onCreate?: (text: string) => Promise<void> | void; invalid?: boolean; disabled?: boolean; label: string; current?: Option;
+}) {
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState("");
+  const [active, setActive] = useState(0);
+  const root = useRef<HTMLDivElement>(null);
+  const listId = useId();
+  // `current`: the selected value when it is not offered (e.g. a deactivated material).
+  const selected = options.find((option) => option.value === value) ?? (current?.value === value ? current : undefined);
+  const query = searchKey(text.trim());
+  const shown = useMemo(() => options.filter((option) => searchKey(option.label).includes(query)), [options, query]);
+  const canCreate = Boolean(onCreate && text.trim() && !options.some((option) => searchKey(option.label) === query));
+  const rows = shown.length + (canCreate ? 1 : 0);
+
+  useEffect(() => {
+    if (!open) return;
+    const away = (event: MouseEvent) => !root.current?.contains(event.target as Node) && setOpen(false);
+    document.addEventListener("mousedown", away);
+    return () => document.removeEventListener("mousedown", away);
+  }, [open]);
+
+  const pick = (index: number) => {
+    if (index < shown.length) onChange(shown[index].value);
+    else void onCreate?.(text.trim());
+    setOpen(false);
+    setText("");
+  };
+
+  return (
+    <div ref={root} className="relative">
+      <div className="relative">
+        <input
+          role="combobox" aria-expanded={open} aria-controls={listId} aria-label={label} aria-invalid={invalid} disabled={disabled} autoComplete="off"
+          className={cn("field min-h-12 pr-10", invalid && "border-red-500", !open && selected && "font-semibold")}
+          placeholder={open && selected ? selected.label : placeholder}
+          value={open ? text : selected?.label ?? ""}
+          onFocus={() => { setOpen(true); setText(""); setActive(0); }}
+          onChange={(event) => { setText(event.target.value); setActive(0); setOpen(true); }}
+          onKeyDown={(event) => {
+            if (event.key === "ArrowDown") { event.preventDefault(); setOpen(true); setActive((i) => Math.min(i + 1, rows - 1)); }
+            else if (event.key === "ArrowUp") { event.preventDefault(); setActive((i) => Math.max(i - 1, 0)); }
+            else if (event.key === "Enter" && open && rows) { event.preventDefault(); pick(active); }
+            else if (event.key === "Escape") setOpen(false);
+          }}
+        />
+        <ChevronsUpDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+      </div>
+      {open && (
+        <ul id={listId} role="listbox" className="app-scrollbar absolute z-30 mt-1.5 max-h-64 w-full min-w-48 overflow-auto rounded-xl border border-border bg-popover p-1 shadow-2xl">
+          {shown.map((option, index) => (
+            <li key={option.value} role="option" aria-selected={option.value === value}
+              onMouseDown={(event) => { event.preventDefault(); pick(index); }} onMouseEnter={() => setActive(index)}
+              className={cn("flex min-h-11 cursor-pointer items-center gap-2.5 rounded-lg px-3 text-sm font-medium", index === active && "bg-muted")}>
+              {option.leading}<span className="min-w-0 flex-1 truncate">{option.label}</span>{option.value === value && <Check className="h-4 w-4 text-accent" />}
+            </li>
+          ))}
+          {canCreate && (
+            <li role="option" aria-selected={false} onMouseDown={(event) => { event.preventDefault(); pick(shown.length); }} onMouseEnter={() => setActive(shown.length)}
+              className={cn("flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-3 text-sm font-semibold text-accent", active === shown.length && "bg-muted")}>
+              <Plus className="h-4 w-4" />Thêm “{text.trim()}”
+            </li>
+          )}
+          {rows === 0 && <li className="px-3 py-4 text-center text-sm text-muted-foreground">Không có kết quả</li>}
+        </ul>
+      )}
+    </div>
+  );
+}

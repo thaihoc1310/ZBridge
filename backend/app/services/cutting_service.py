@@ -1,0 +1,1107 @@
+"""Cutting orders ("phiếu cắt"): materials, orders, lines, files and history.
+
+Every mutation locks the order row first, then works on its lines, so two
+cutters racing for one line serialise there and exactly one wins.
+"""
+
+import hashlib
+import os
+import re
+import unicodedata
+import uuid
+from collections.abc import AsyncIterator, Iterable
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from pathlib import Path
+from urllib.parse import quote
+
+from sqlalchemy import delete, exists, func, or_, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+
+from app.core.config import settings
+from app.core.errors import AppError
+from app.core.permissions import CUTTING_WRITE
+from app.models import (
+    Customer,
+    CuttingEvent,
+    CuttingFile,
+    CuttingLine,
+    CuttingLineStatus,
+    CuttingMaterial,
+    CuttingOrder,
+    CuttingOrderStatus,
+    User,
+    ZaloGroup,
+)
+from app.schemas.cutting import (
+    CustomerOption,
+    CustomerRef,
+    EventResponse,
+    FacetMaterial,
+    Facets,
+    FacetThickness,
+    FileResponse,
+    LineInput,
+    LineResponse,
+    MaterialResponse,
+    OrderCreate,
+    OrderListResponse,
+    OrderRecall,
+    OrderResponse,
+    OrderRevise,
+    Person,
+    Progress,
+    StopLine,
+    StopRequest,
+    TabCounts,
+)
+
+OPEN = CuttingLineStatus.OPEN
+CLAIMED = CuttingLineStatus.CLAIMED
+DONE = CuttingLineStatus.DONE
+STAGED_TTL = timedelta(hours=24)
+# A mistaken Xong can be undone for a while; after that the line is final.
+REOPEN_WINDOW = timedelta(minutes=15)
+INT4_MAX = 2**31 - 1
+_KINDS = {
+    "dxf": "dxf",
+    "dwg": "dwg",
+    "pdf": "pdf",
+    **dict.fromkeys(("png", "jpg", "jpeg", "webp", "gif"), "image"),
+}
+_ORDER_LOAD = (selectinload(CuttingOrder.lines), selectinload(CuttingOrder.files))
+
+
+def _utc(value: datetime | None) -> datetime | None:
+    # SQLite (unit tests) drops the zone; PostgreSQL keeps it.
+    if value is not None and value.tzinfo is None:
+        return value.replace(tzinfo=UTC)
+    return value
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+def _name(user: User) -> str:
+    return user.full_name or user.email
+
+
+def _num(value: Decimal) -> str:
+    return format(Decimal(value).normalize(), "f")
+
+
+def _note(value: str | None) -> str | None:
+    return (value or "").strip() or None
+
+
+def _note_key(value: str | None) -> str:
+    return " ".join((value or "").casefold().split())
+
+
+def material_key(name: str) -> str:
+    folded = unicodedata.normalize("NFC", name).casefold()
+    return "".join(char for char in folded if char.isalnum())
+
+
+def order_code(number: int) -> str:
+    return f"PC-{number:04d}"
+
+
+# ---------------------------------------------------------------- responses
+
+
+def _person(user_id: uuid.UUID | None, name: str | None) -> Person | None:
+    return None if name is None else Person(id=user_id, name=name)
+
+
+def file_response(file: CuttingFile) -> FileResponse:
+    extension = file.original_name.rsplit(".", 1)[-1].lower() if "." in file.original_name else ""
+    return FileResponse(
+        id=file.id,
+        name=file.original_name,
+        size_bytes=file.size_bytes,
+        sha256=file.sha256,
+        kind=_KINDS.get(extension, "other"),
+        created_at=_utc(file.created_at),
+    )
+
+
+def _line_response(line: CuttingLine, user_id: uuid.UUID) -> LineResponse:
+    return LineResponse(
+        id=line.id,
+        no=line.no,
+        material_id=line.material_id,
+        material_name=line.material_name,
+        thickness_mm=float(line.thickness_mm),
+        quantity=line.quantity,
+        note=line.note,
+        status=line.status.value,
+        claimed_by=_person(line.claimed_by_user_id, line.claimed_by_name),
+        claimed_at=_utc(line.claimed_at),
+        completed_at=_utc(line.completed_at),
+        recall_acknowledged_at=_utc(line.recall_acknowledged_at),
+        mine=line.claimed_by_user_id == user_id,
+    )
+
+
+def order_response(order: CuttingOrder, user_id: uuid.UUID) -> OrderResponse:
+    lines = order.lines
+    done = [line for line in lines if line.status == DONE]
+    return OrderResponse(
+        id=order.id,
+        number=order.number,
+        code=order_code(order.number),
+        status=order.status.value,
+        version=order.version,
+        content_version=order.content_version,
+        customer=CustomerRef(id=order.customer_id, name=order.customer_name),
+        due_at=_utc(order.due_at),
+        created_at=_utc(order.created_at),
+        updated_at=_utc(order.updated_at),
+        completed_at=_utc(order.completed_at),
+        recalled_at=_utc(order.recalled_at),
+        created_by=_person(order.created_by_user_id, order.created_by_name),
+        recalled_by=_person(order.recalled_by_user_id, order.recalled_by_name),
+        recall_reason=order.recall_reason,
+        lines=[_line_response(line, user_id) for line in lines],
+        files=[file_response(file) for file in order.files],
+        progress=Progress(
+            lines_total=len(lines),
+            lines_done=len(done),
+            lines_claimed=sum(line.status == CLAIMED for line in lines),
+            lines_open=sum(line.status == OPEN for line in lines),
+            qty_total=sum(line.quantity for line in lines),
+            qty_done=sum(line.quantity for line in done),
+        ),
+    )
+
+
+# ---------------------------------------------------------------- loading
+
+
+def _not_found() -> AppError:
+    return AppError("NOT_FOUND", "Không tìm thấy phiếu cắt.", 404)
+
+
+async def _load(db: AsyncSession, order_id: uuid.UUID) -> CuttingOrder:
+    order = await db.scalar(
+        select(CuttingOrder)
+        .options(*_ORDER_LOAD)
+        .where(CuttingOrder.id == order_id)
+        .execution_options(populate_existing=True)
+    )
+    if order is None:
+        raise _not_found()
+    return order
+
+
+async def _lock(db: AsyncSession, order_id: uuid.UUID) -> CuttingOrder:
+    order = await db.scalar(
+        select(CuttingOrder)
+        .options(*_ORDER_LOAD)
+        .where(CuttingOrder.id == order_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if order is None:
+        raise _not_found()
+    return order
+
+
+async def _finish(db: AsyncSession, order_id: uuid.UUID) -> CuttingOrder:
+    await db.commit()
+    return await _load(db, order_id)
+
+
+def _event(
+    db: AsyncSession,
+    order: CuttingOrder,
+    actor: User,
+    type_: str,
+    data: dict | None = None,
+    line_no: int | None = None,
+) -> None:
+    db.add(
+        CuttingEvent(
+            order_id=order.id,
+            line_no=line_no,
+            actor_user_id=actor.id,
+            actor_name=_name(actor),
+            type=type_,
+            data=data or {},
+            created_at=_now(),
+        )
+    )
+
+
+def _snapshot(line: CuttingLine) -> dict:
+    return {
+        "no": line.no,
+        "material_name": line.material_name,
+        "thickness_mm": float(line.thickness_mm),
+        "quantity": line.quantity,
+        "note": line.note,
+    }
+
+
+def _unlink(storage_key: str) -> None:
+    try:
+        (Path(settings.cutting_files_dir) / storage_key).unlink()
+    except FileNotFoundError:
+        pass
+
+
+# ---------------------------------------------------------------- materials
+
+
+async def list_materials(db: AsyncSession, include_inactive: bool) -> list[MaterialResponse]:
+    query = select(CuttingMaterial)
+    if not include_inactive:
+        query = query.where(CuttingMaterial.is_active.is_(True))
+    rows = (await db.scalars(query)).all()
+    rows.sort(key=lambda item: item.name.casefold())
+    return [MaterialResponse(id=m.id, name=m.name, is_active=m.is_active) for m in rows]
+
+
+async def _check_material_name(
+    db: AsyncSession, name: str, own_id: uuid.UUID | None = None
+) -> tuple[str, str]:
+    name = " ".join(name.split())
+    key = material_key(name)
+    if not key:
+        raise AppError("INVALID_NAME", "Tên chất liệu phải có chữ hoặc số.", 422)
+    clash = await db.scalar(select(CuttingMaterial).where(CuttingMaterial.name_key == key))
+    if clash is not None and clash.id != own_id:
+        raise AppError("MATERIAL_EXISTS", f"Chất liệu “{clash.name}” đã có trong danh mục.", 409)
+    return name, key
+
+
+async def create_material(db: AsyncSession, name: str) -> MaterialResponse:
+    name, key = await _check_material_name(db, name)
+    material = CuttingMaterial(name=name, name_key=key)
+    db.add(material)
+    try:
+        await db.commit()
+    except IntegrityError as exc:  # lost a race on the unique key
+        await db.rollback()
+        raise AppError("MATERIAL_EXISTS", f"Chất liệu “{name}” đã có trong danh mục.", 409) from exc
+    return MaterialResponse(id=material.id, name=material.name, is_active=material.is_active)
+
+
+async def update_material(
+    db: AsyncSession, material_id: uuid.UUID, name: str | None, is_active: bool | None
+) -> MaterialResponse:
+    material = await db.get(CuttingMaterial, material_id)
+    if material is None:
+        raise AppError("NOT_FOUND", "Không tìm thấy chất liệu.", 404)
+    if name is not None:
+        material.name, material.name_key = await _check_material_name(db, name, material.id)
+    if is_active is not None:
+        material.is_active = is_active
+    try:
+        await db.commit()
+    except IntegrityError as exc:  # lost a race on the unique key
+        await db.rollback()
+        raise AppError("MATERIAL_EXISTS", f"Chất liệu “{name}” đã có trong danh mục.", 409) from exc
+    return MaterialResponse(id=material.id, name=material.name, is_active=material.is_active)
+
+
+async def list_customer_options(db: AsyncSession) -> list[CustomerOption]:
+    rows = await db.execute(
+        select(Customer.id, ZaloGroup.name)
+        .join(ZaloGroup, ZaloGroup.id == Customer.zalo_group_id)
+        .where(ZaloGroup.is_available.is_(True))
+        .order_by(func.lower(ZaloGroup.name))
+    )
+    return [CustomerOption(id=row.id, name=row.name) for row in rows]
+
+
+# ---------------------------------------------------------------- files
+
+
+def _safe_name(raw: str) -> str:
+    name = re.sub(r"[\x00-\x1f\x7f/\\]", "", raw).strip()
+    return name[-255:] or "tep"
+
+
+async def _drop_stale_staged(db: AsyncSession) -> None:
+    cutoff = _now() - STAGED_TTL
+    # The WHERE is re-checked after any concurrent attach commits, so a file that was
+    # just put on an order is never deleted here.
+    keys = (
+        await db.scalars(
+            delete(CuttingFile)
+            .where(CuttingFile.order_id.is_(None), CuttingFile.created_at < cutoff)
+            .returning(CuttingFile.storage_key)
+        )
+    ).all()
+    await db.commit()
+    for key in keys:
+        _unlink(key)
+    for tmp in Path(settings.cutting_files_dir).glob(".tmp-*"):  # left by a killed upload
+        try:
+            if tmp.stat().st_mtime < cutoff.timestamp():
+                tmp.unlink()
+        except OSError:
+            pass
+
+
+async def stage_upload(
+    db: AsyncSession, user: User, raw_name: str, chunks: AsyncIterator[bytes]
+) -> FileResponse:
+    await _drop_stale_staged(db)
+    root = Path(settings.cutting_files_dir)
+    root.mkdir(parents=True, exist_ok=True)
+    limit = settings.cutting_max_file_mb * 1024 * 1024
+    tmp = root / f".tmp-{uuid.uuid4().hex}"
+    digest, size = hashlib.sha256(), 0
+    try:
+        with tmp.open("wb") as handle:
+            async for chunk in chunks:
+                size += len(chunk)
+                if size > limit:
+                    raise AppError(
+                        "FILE_TOO_LARGE",
+                        f"Tệp vượt quá {settings.cutting_max_file_mb} MB.",
+                        413,
+                    )
+                digest.update(chunk)
+                handle.write(chunk)
+        if size == 0:
+            raise AppError("EMPTY_FILE", "Tệp trống, không có nội dung.", 400)
+        file_id = uuid.uuid4()
+        key = f"{file_id.hex[:2]}/{file_id}"
+        (root / key).parent.mkdir(exist_ok=True)
+        os.replace(tmp, root / key)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+    file = CuttingFile(
+        id=file_id,
+        original_name=_safe_name(raw_name),
+        size_bytes=size,
+        sha256=digest.hexdigest(),
+        storage_key=key,
+        uploaded_by_user_id=user.id,
+    )
+    db.add(file)
+    try:
+        await db.commit()
+    except BaseException:
+        _unlink(key)
+        raise
+    await db.refresh(file)
+    return file_response(file)
+
+
+async def open_file(db: AsyncSession, user: User, file_id: uuid.UUID) -> tuple[Path, str]:
+    """Path and original name of a file the user may download, else 404."""
+    file = await db.get(CuttingFile, file_id)
+    visible = file is not None
+    if file is not None and file.order_id is None:
+        visible = file.uploaded_by_user_id == user.id
+    elif file is not None:
+        order = await db.get(CuttingOrder, file.order_id)
+        recalled = order is not None and order.status == CuttingOrderStatus.RECALLED
+        visible = order is not None and (not recalled or CUTTING_WRITE in user.permission_codes)
+    path = Path(settings.cutting_files_dir) / file.storage_key if file else None
+    if not visible or path is None or not path.is_file():
+        raise AppError("NOT_FOUND", "Không tìm thấy tệp.", 404)
+    return path, file.original_name
+
+
+def download_headers(name: str) -> dict[str, str]:
+    ascii_name = re.sub(r'[^\x20-\x7e]|["\\]', "_", name)
+    return {
+        "Content-Disposition": f'attachment; filename="{ascii_name}"; '
+        f"filename*=UTF-8''{quote(name, safe='')}",
+        "X-Content-Type-Options": "nosniff",
+    }
+
+
+async def _staged_files(
+    db: AsyncSession, user: User, ids: Iterable[uuid.UUID]
+) -> list[CuttingFile]:
+    ids = list(ids)
+    if not ids:
+        return []
+    files = (
+        await db.scalars(
+            select(CuttingFile).where(
+                CuttingFile.id.in_(ids),
+                CuttingFile.order_id.is_(None),
+                CuttingFile.uploaded_by_user_id == user.id,
+            )
+            .with_for_update()
+        )
+    ).all()
+    if len(files) != len(ids):
+        raise AppError(
+            "FILE_INVALID", "Tệp đính kèm không hợp lệ hoặc đã hết hạn, hãy tải lên lại.", 422
+        )
+    return list(files)
+
+
+# ---------------------------------------------------------------- validation
+
+
+async def _customer(db: AsyncSession, customer_id: uuid.UUID) -> str:
+    name = await db.scalar(
+        select(ZaloGroup.name)
+        .join(Customer, Customer.zalo_group_id == ZaloGroup.id)
+        .where(Customer.id == customer_id, ZaloGroup.is_available.is_(True))
+    )
+    if name is None:
+        raise AppError("CUSTOMER_UNAVAILABLE", "Khách hàng không tồn tại hoặc không khả dụng.", 422)
+    return name
+
+
+async def _materials_for(
+    db: AsyncSession, needed: dict[uuid.UUID, None]
+) -> dict[uuid.UUID, CuttingMaterial]:
+    """Active materials for ids a line is newly using."""
+    found = {
+        m.id: m
+        for m in (
+            await db.scalars(select(CuttingMaterial).where(CuttingMaterial.id.in_(list(needed))))
+        ).all()
+    }
+    for material_id in needed:
+        material = found.get(material_id)
+        if material is None:
+            raise AppError("MATERIAL_NOT_FOUND", "Chất liệu không có trong danh mục.", 422)
+        if not material.is_active:
+            raise AppError(
+                "MATERIAL_INACTIVE", f"Chất liệu “{material.name}” đã ngừng sử dụng.", 422
+            )
+    return found
+
+
+def _check_duplicates(rows: list[tuple[int, uuid.UUID, Decimal, str | None]]) -> None:
+    seen: dict[tuple, int] = {}
+    for no, material_id, thickness, note in rows:
+        spec = (material_id, Decimal(thickness), _note_key(note))
+        if spec in seen:
+            raise AppError(
+                "DUPLICATE_LINE_SPEC",
+                f"Việc {seen[spec]} và việc {no} trùng chất liệu và độ dày, "
+                "cần ghi chú khác nhau để phân biệt.",
+                422,
+            )
+        seen[spec] = no
+
+
+def _new_line(order: CuttingOrder, item: LineInput, material: CuttingMaterial) -> CuttingLine:
+    line = CuttingLine(
+        order_id=order.id,
+        no=order.next_line_no,
+        material_id=material.id,
+        material_name=material.name,
+        thickness_mm=item.thickness_mm,
+        quantity=item.quantity,
+        note=_note(item.note),
+        status=OPEN,
+    )
+    order.next_line_no += 1
+    return line
+
+
+def _complete_order(db: AsyncSession, order: CuttingOrder, actor: User) -> None:
+    order.status = CuttingOrderStatus.DONE
+    order.completed_at = _now()
+    _event(db, order, actor, "order_completed")
+
+
+# ---------------------------------------------------------------- create
+
+
+async def create_order(
+    db: AsyncSession, user: User, body: OrderCreate
+) -> tuple[CuttingOrder, bool]:
+    if db.sync_session.get_bind().dialect.name == "postgresql":
+        # Serialises number allocation; released on commit.
+        await db.execute(select(func.pg_advisory_xact_lock(0x6375_7474)))
+    existing = await db.scalar(
+        select(CuttingOrder).where(CuttingOrder.client_token == body.client_token)
+    )
+    if existing is not None:
+        if existing.created_by_user_id != user.id:
+            raise AppError("TOKEN_IN_USE", "Mã gửi phiếu đã được dùng.", 409)
+        return await _load(db, existing.id), False
+    customer_name = await _customer(db, body.customer_id)
+    materials = await _materials_for(db, dict.fromkeys(item.material_id for item in body.lines))
+    _check_duplicates(
+        [(i, it.material_id, it.thickness_mm, it.note) for i, it in enumerate(body.lines, 1)]
+    )
+    file_ids = list(dict.fromkeys(body.file_ids))
+    files = await _staged_files(db, user, file_ids)
+    number = (await db.scalar(select(func.coalesce(func.max(CuttingOrder.number), 0)))) + 1
+    order = CuttingOrder(
+        number=number,
+        client_token=body.client_token,
+        customer_id=body.customer_id,
+        customer_name=customer_name,
+        due_at=body.due_at,
+        created_by_user_id=user.id,
+        created_by_name=_name(user),
+        status=CuttingOrderStatus.OPEN,
+        version=1,
+        next_line_no=1,
+    )
+    db.add(order)
+    await db.flush()
+    lines = [_new_line(order, item, materials[item.material_id]) for item in body.lines]
+    db.add_all(lines)
+    for file in files:
+        file.order_id = order.id
+    _event(
+        db,
+        order,
+        user,
+        "created",
+        {
+            "lines": [_snapshot(line) for line in lines],
+            "files": [file.original_name for file in files],
+            "due_at": body.due_at.isoformat() if body.due_at else None,
+        },
+    )
+    return await _finish(db, order.id), True
+
+
+# ---------------------------------------------------------------- revise
+
+
+def _locked(line: CuttingLine) -> AppError:
+    if line.status == CLAIMED:
+        message = f"Việc {line.no} đang được {line.claimed_by_name} cắt, không sửa được."
+    else:
+        message = f"Việc {line.no} đã xong, không sửa được."
+    return AppError("LINE_LOCKED", message, 409)
+
+
+def _unchanged(line: CuttingLine, item: LineInput) -> bool:
+    return (
+        line.material_id == item.material_id
+        and Decimal(line.thickness_mm) == item.thickness_mm
+        and line.quantity == item.quantity
+        and line.note == _note(item.note)
+    )
+
+
+async def revise_order(
+    db: AsyncSession, user: User, order_id: uuid.UUID, body: OrderRevise
+) -> CuttingOrder:
+    order = await _lock(db, order_id)
+    # Checked against edits only: cutters claiming or finishing lines meanwhile is not a
+    # conflict (locked lines are guarded below), another engineer's edit is.
+    if order.content_version != body.expected_version:
+        raise AppError(
+            "ORDER_CHANGED", "Phiếu vừa được người khác sửa. Hãy tải lại rồi sửa tiếp.", 409
+        )
+    if order.status != CuttingOrderStatus.OPEN:
+        raise AppError("ORDER_CLOSED", "Phiếu đã đóng, không sửa được.", 409)
+
+    by_id = {line.id: line for line in order.lines}
+    kept: dict[uuid.UUID, LineInput] = {}
+    for item in body.lines:
+        if item.id is not None:
+            if item.id not in by_id or item.id in kept:
+                raise AppError("LINE_NOT_FOUND", "Việc không thuộc phiếu này.", 422)
+            kept[item.id] = item
+    removed = [line for line in order.lines if line.id not in kept]
+    for line in removed:
+        if line.status != OPEN:
+            raise _locked(line)
+    for line_id, item in kept.items():
+        line = by_id[line_id]
+        if line.status != OPEN and not _unchanged(line, item):
+            raise _locked(line)
+    if all(item.id is not None and by_id[item.id].status == DONE for item in body.lines):
+        raise AppError(
+            "NO_OPEN_LINE",
+            "Phiếu phải còn ít nhất một việc chưa xong. "
+            "Nếu khách bỏ phần còn lại, hãy thu hồi phiếu.",
+            422,
+        )
+
+    next_no = order.next_line_no
+    rows = []
+    for item in body.lines:
+        if item.id is not None:
+            rows.append((by_id[item.id].no, item))
+        else:
+            rows.append((next_no, item))
+            next_no += 1
+    _check_duplicates([(no, it.material_id, it.thickness_mm, it.note) for no, it in rows])
+    needed = dict.fromkeys(
+        it.material_id
+        for it in body.lines
+        if it.id is None or by_id[it.id].material_id != it.material_id
+    )
+    materials = await _materials_for(db, needed) if needed else {}
+
+    customer_changed = body.customer_id is not None and body.customer_id != order.customer_id
+    customer_name = await _customer(db, body.customer_id) if customer_changed else None
+    desired_files = list(dict.fromkeys(body.file_ids))
+    attached = {file.id: file for file in order.files}
+    files_changed = set(desired_files) != set(attached)
+    if (customer_changed or files_changed) and any(line.status != OPEN for line in order.lines):
+        raise AppError(
+            "ORDER_IN_PROGRESS",
+            "Đã có người nhận việc. Muốn đổi bản vẽ hãy thu hồi phiếu và tạo phiếu mới.",
+            409,
+        )
+    added_files = await _staged_files(db, user, [i for i in desired_files if i not in attached])
+    removed_files = [file for file_id, file in attached.items() if file_id not in desired_files]
+
+    data: dict = {}
+    if customer_changed:
+        data["customer"] = [order.customer_name, customer_name]
+        order.customer_id, order.customer_name = body.customer_id, customer_name
+    if "due_at" in body.model_fields_set and _utc(body.due_at) != _utc(order.due_at):
+        old, new = _utc(order.due_at), _utc(body.due_at)
+        data["due_at"] = [old and old.isoformat(), new and new.isoformat()]
+        order.due_at = body.due_at
+    changed, added = [], []
+    for line_id, item in kept.items():
+        line = by_id[line_id]
+        if line.status != OPEN:
+            continue
+        diff: dict[str, list] = {}
+        if line.material_id != item.material_id:
+            material = materials[item.material_id]
+            diff["material_name"] = [line.material_name, material.name]
+            line.material_id, line.material_name = material.id, material.name
+        if Decimal(line.thickness_mm) != item.thickness_mm:
+            diff["thickness_mm"] = [_num(line.thickness_mm), _num(item.thickness_mm)]
+            line.thickness_mm = item.thickness_mm
+        if line.quantity != item.quantity:
+            diff["quantity"] = [line.quantity, item.quantity]
+            line.quantity = item.quantity
+        if line.note != _note(item.note):
+            diff["note"] = [line.note, _note(item.note)]
+            line.note = _note(item.note)
+        if diff:
+            changed.append({"no": line.no, "changes": diff})
+    for item in body.lines:
+        if item.id is None:
+            line = _new_line(order, item, materials[item.material_id])
+            db.add(line)
+            added.append(_snapshot(line))
+    for key, items in (
+        ("lines_added", added),
+        ("lines_removed", [_snapshot(line) for line in removed]),
+        ("lines_changed", changed),
+        ("files_added", [file.original_name for file in added_files]),
+        ("files_removed", [file.original_name for file in removed_files]),
+    ):
+        if items:
+            data[key] = items
+    if not data:
+        return await _finish(db, order_id)
+
+    for line in removed:
+        await db.delete(line)
+    for file in added_files:
+        file.order_id = order.id
+    for file in removed_files:
+        await db.delete(file)
+    if body.reason and body.reason.strip():
+        data["reason"] = body.reason.strip()
+    order.version += 1
+    order.content_version += 1
+    _event(db, order, user, "revised", data)
+    result = await _finish(db, order.id)
+    for file in removed_files:
+        _unlink(file.storage_key)
+    return result
+
+
+# ---------------------------------------------------------------- recall
+
+
+async def recall_order(
+    db: AsyncSession, user: User, order_id: uuid.UUID, body: OrderRecall
+) -> CuttingOrder:
+    order = await _lock(db, order_id)
+    if order.version != body.expected_version:
+        raise AppError(
+            "ORDER_CHANGED", "Phiếu vừa được người khác thay đổi. Hãy tải lại rồi thử lại.", 409
+        )
+    if order.status != CuttingOrderStatus.OPEN:
+        raise AppError("ORDER_CLOSED", "Phiếu đã đóng, không thu hồi được.", 409)
+    reason = (body.reason or "").strip() or None
+    order.status = CuttingOrderStatus.RECALLED
+    order.recalled_at = _now()
+    order.recalled_by_user_id, order.recalled_by_name = user.id, _name(user)
+    order.recall_reason = reason
+    order.version += 1
+    holders = [
+        {"line": line.no, "name": line.claimed_by_name}
+        for line in order.lines
+        if line.status == CLAIMED
+    ]
+    _event(db, order, user, "recalled", {"reason": reason, "holders": holders})
+    return await _finish(db, order.id)
+
+
+# ---------------------------------------------------------------- line work
+
+
+def _require_open(order: CuttingOrder) -> None:
+    if order.status == CuttingOrderStatus.RECALLED:
+        raise AppError("ORDER_RECALLED", "Phiếu đã bị thu hồi, hãy dừng cắt.", 409)
+    if order.status != CuttingOrderStatus.OPEN:
+        raise AppError("ORDER_CLOSED", "Phiếu đã hoàn thành.", 409)
+
+
+def _line_of(order: CuttingOrder, line_id: uuid.UUID) -> CuttingLine:
+    for line in order.lines:
+        if line.id == line_id:
+            return line
+    raise AppError("NOT_FOUND", "Không tìm thấy việc cắt.", 404)
+
+
+def _take(line: CuttingLine, user: User) -> None:
+    line.status = CLAIMED
+    line.claimed_by_user_id, line.claimed_by_name = user.id, _name(user)
+    line.claimed_at = _now()
+
+
+def _clear(line: CuttingLine) -> None:
+    line.status = OPEN
+    line.claimed_by_user_id = line.claimed_by_name = line.claimed_at = None
+    line.completed_at = None
+
+
+async def claim_lines(
+    db: AsyncSession,
+    user: User,
+    order_id: uuid.UUID,
+    line_ids: list[uuid.UUID],
+    content_version: int | None = None,
+) -> CuttingOrder:
+    order = await _lock(db, order_id)
+    _require_open(order)
+    if content_version is not None and content_version != order.content_version:
+        raise AppError(
+            "ORDER_CHANGED", "Kỹ thuật vừa sửa phiếu này. Xem lại rồi bấm nhận lần nữa.", 409
+        )
+    lines = [_line_of(order, line_id) for line_id in dict.fromkeys(line_ids)]
+    for line in lines:
+        if line.status == DONE:
+            raise AppError("LINE_DONE", f"Việc {line.no} đã xong.", 409)
+        if line.status == CLAIMED and line.claimed_by_user_id != user.id:
+            raise AppError(
+                "LINE_TAKEN", f"Việc {line.no} đã được {line.claimed_by_name} nhận.", 409
+            )
+    fresh = [line for line in lines if line.status == OPEN]
+    for line in fresh:
+        _take(line, user)
+    if fresh:
+        order.version += 1
+        _event(db, order, user, "claimed", {"lines": [line.no for line in fresh]})
+    return await _finish(db, order.id)
+
+
+async def release_line(
+    db: AsyncSession, user: User, order_id: uuid.UUID, line_id: uuid.UUID
+) -> CuttingOrder:
+    order = await _lock(db, order_id)
+    _require_open(order)
+    line = _line_of(order, line_id)
+    if line.status == DONE:
+        raise AppError("LINE_DONE", f"Việc {line.no} đã xong, không trả được.", 409)
+    if line.status == CLAIMED:
+        if line.claimed_by_user_id != user.id:
+            raise AppError(
+                "NOT_YOUR_LINE",
+                f"Việc {line.no} do {line.claimed_by_name} giữ, không phải của bạn.",
+                409,
+            )
+        _clear(line)
+        order.version += 1
+        _event(db, order, user, "released", line_no=line.no)
+    return await _finish(db, order.id)
+
+
+async def complete_line(
+    db: AsyncSession, user: User, order_id: uuid.UUID, line_id: uuid.UUID
+) -> CuttingOrder:
+    order = await _lock(db, order_id)
+    if order.status == CuttingOrderStatus.RECALLED:
+        raise AppError("ORDER_RECALLED", "Phiếu đã bị thu hồi, hãy dừng cắt.", 409)
+    line = _line_of(order, line_id)
+    if line.claimed_by_user_id != user.id:
+        holder = f"do {line.claimed_by_name} giữ" if line.claimed_by_name else "chưa có người nhận"
+        raise AppError("NOT_YOUR_LINE", f"Việc {line.no} {holder}.", 409)
+    if line.status == CLAIMED:
+        line.status, line.completed_at = DONE, _now()
+        order.version += 1
+        _event(db, order, user, "completed", line_no=line.no)
+        if all(other.status == DONE for other in order.lines):
+            _complete_order(db, order, user)
+    return await _finish(db, order.id)
+
+
+async def reopen_line(
+    db: AsyncSession, user: User, order_id: uuid.UUID, line_id: uuid.UUID
+) -> CuttingOrder:
+    order = await _lock(db, order_id)
+    if order.status == CuttingOrderStatus.RECALLED:
+        raise AppError("ORDER_RECALLED", "Phiếu đã bị thu hồi, hãy dừng cắt.", 409)
+    line = _line_of(order, line_id)
+    if line.claimed_by_user_id != user.id:
+        raise AppError("NOT_YOUR_LINE", f"Việc {line.no} không phải của bạn.", 409)
+    if line.status == DONE:
+        if _utc(line.completed_at) < _now() - REOPEN_WINDOW:
+            raise AppError(
+                "REOPEN_EXPIRED",
+                f"Việc {line.no} đã xong quá 15 phút, không hoàn tác được. "
+                "Báo kỹ thuật nếu cần sửa.",
+                409,
+            )
+        line.status, line.completed_at = CLAIMED, None
+        order.version += 1
+        _event(db, order, user, "reopened", line_no=line.no)
+        if order.status == CuttingOrderStatus.DONE:
+            order.status, order.completed_at = CuttingOrderStatus.OPEN, None
+            _event(db, order, user, "order_reopened")
+    return await _finish(db, order.id)
+
+
+async def unassign_line(
+    db: AsyncSession, user: User, order_id: uuid.UUID, line_id: uuid.UUID
+) -> CuttingOrder:
+    order = await _lock(db, order_id)
+    _require_open(order)
+    line = _line_of(order, line_id)
+    if line.status != CLAIMED:
+        raise AppError("LINE_NOT_CLAIMED", f"Việc {line.no} chưa có người nhận.", 409)
+    holder = line.claimed_by_name
+    _clear(line)
+    order.version += 1
+    _event(db, order, user, "unassigned", {"previous_holder": holder}, line_no=line.no)
+    return await _finish(db, order.id)
+
+
+async def acknowledge_recall(db: AsyncSession, user: User, order_id: uuid.UUID) -> None:
+    order = await _lock(db, order_id)
+    if order.status != CuttingOrderStatus.RECALLED:
+        raise AppError("ORDER_NOT_RECALLED", "Phiếu này chưa bị thu hồi.", 409)
+    pending = [
+        line
+        for line in order.lines
+        if line.status == CLAIMED
+        and line.claimed_by_user_id == user.id
+        and line.recall_acknowledged_at is None
+    ]
+    now = _now()
+    for line in pending:
+        line.recall_acknowledged_at = now
+    if pending:
+        order.version += 1
+        _event(db, order, user, "recall_acknowledged", {"lines": [line.no for line in pending]})
+    await db.commit()
+
+
+# ---------------------------------------------------------------- queries
+
+
+async def get_order(db: AsyncSession, order_id: uuid.UUID) -> CuttingOrder:
+    return await _load(db, order_id)
+
+
+async def list_events(db: AsyncSession, order_id: uuid.UUID) -> list[EventResponse]:
+    await _load(db, order_id)
+    rows = await db.scalars(
+        select(CuttingEvent)
+        .where(CuttingEvent.order_id == order_id)
+        .order_by(CuttingEvent.created_at.desc(), CuttingEvent.id)
+    )
+    return [
+        EventResponse(
+            id=row.id,
+            type=row.type,
+            line_no=row.line_no,
+            actor=Person(id=row.actor_user_id, name=row.actor_name),
+            data=row.data,
+            created_at=_utc(row.created_at),
+        )
+        for row in rows
+    ]
+
+
+async def list_stop_requests(db: AsyncSession, user: User) -> list[StopRequest]:
+    mine = (
+        CuttingLine.order_id == CuttingOrder.id,
+        CuttingLine.claimed_by_user_id == user.id,
+        CuttingLine.status == CLAIMED,
+        CuttingLine.recall_acknowledged_at.is_(None),
+    )
+    orders = (
+        await db.scalars(
+            select(CuttingOrder)
+            .options(*_ORDER_LOAD)
+            .where(CuttingOrder.status == CuttingOrderStatus.RECALLED, exists().where(*mine))
+            .order_by(CuttingOrder.recalled_at)
+        )
+    ).all()
+    return [
+        StopRequest(
+            order_id=order.id,
+            code=order_code(order.number),
+            customer_name=order.customer_name,
+            recall_reason=order.recall_reason,
+            recalled_by=_person(order.recalled_by_user_id, order.recalled_by_name),
+            recalled_at=_utc(order.recalled_at),
+            lines=[
+                StopLine(
+                    id=line.id,
+                    no=line.no,
+                    material_name=line.material_name,
+                    thickness_mm=float(line.thickness_mm),
+                    quantity=line.quantity,
+                )
+                for line in order.lines
+                if line.status == CLAIMED
+                and line.claimed_by_user_id == user.id
+                and line.recall_acknowledged_at is None
+            ],
+        )
+        for order in orders
+    ]
+
+
+def _spec_exists(material_id: uuid.UUID | None, thickness: Decimal | None, open_only: bool):
+    conditions = [CuttingLine.order_id == CuttingOrder.id]
+    if material_id is not None:
+        conditions.append(CuttingLine.material_id == material_id)
+    if thickness is not None:
+        conditions.append(CuttingLine.thickness_mm == thickness)
+    if open_only:
+        conditions.append(CuttingLine.status != DONE)
+    return exists().where(*conditions)
+
+
+async def list_orders(
+    db: AsyncSession,
+    user: User,
+    *,
+    tab: str,
+    q: str | None,
+    material_id: uuid.UUID | None,
+    thickness: Decimal | None,
+    customer_id: uuid.UUID | None,
+    created_by_me: bool,
+    page: int,
+    page_size: int,
+) -> OrderListResponse:
+    holds_mine = exists().where(
+        CuttingLine.order_id == CuttingOrder.id,
+        CuttingLine.claimed_by_user_id == user.id,
+        CuttingLine.status == CLAIMED,
+    )
+    status = {
+        "done": CuttingOrderStatus.DONE,
+        "recalled": CuttingOrderStatus.RECALLED,
+    }.get(tab, CuttingOrderStatus.OPEN)
+    conditions = [CuttingOrder.status == status]
+    if tab == "mine":
+        conditions.append(holds_mine)
+    if material_id is not None or thickness is not None:
+        conditions.append(_spec_exists(material_id, thickness, tab in ("open", "mine")))
+    if customer_id is not None:
+        conditions.append(CuttingOrder.customer_id == customer_id)
+    if created_by_me:
+        conditions.append(CuttingOrder.created_by_user_id == user.id)
+    term = (q or "").strip()
+    if term:
+        matches = [
+            CuttingOrder.customer_name.icontains(term, autoescape=True),
+            exists().where(
+                CuttingFile.order_id == CuttingOrder.id,
+                CuttingFile.original_name.icontains(term, autoescape=True),
+            ),
+        ]
+        digits = re.sub(r"^pc-?", "", term, flags=re.IGNORECASE)
+        if digits.isascii() and digits.isdigit() and int(digits) <= INT4_MAX:
+            matches.append(CuttingOrder.number == int(digits))
+        conditions.append(or_(*matches))
+
+    if tab == "done":
+        order_by = [CuttingOrder.completed_at.desc(), CuttingOrder.id]
+    elif tab == "recalled":
+        order_by = [CuttingOrder.recalled_at.desc(), CuttingOrder.id]
+    else:
+        order_by = [
+            CuttingOrder.due_at.asc().nulls_last(),
+            CuttingOrder.number,  # allocated in creation order; created_at can tie
+        ]
+    total = await db.scalar(select(func.count()).select_from(CuttingOrder).where(*conditions))
+    ids = (
+        await db.scalars(
+            select(CuttingOrder.id)
+            .where(*conditions)
+            .order_by(*order_by)
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+        )
+    ).all()
+    loaded = {
+        order.id: order
+        for order in (
+            await db.scalars(
+                select(CuttingOrder).options(*_ORDER_LOAD).where(CuttingOrder.id.in_(ids))
+            )
+        ).all()
+    }
+
+    open_count = await db.scalar(
+        select(func.count())
+        .select_from(CuttingOrder)
+        .where(CuttingOrder.status == CuttingOrderStatus.OPEN)
+    )
+    mine_count = await db.scalar(
+        select(func.count())
+        .select_from(CuttingOrder)
+        .where(CuttingOrder.status == CuttingOrderStatus.OPEN, holds_mine)
+    )
+
+    live = (CuttingOrder.status == CuttingOrderStatus.OPEN, CuttingLine.status != DONE)
+    material_rows = await db.execute(
+        select(CuttingMaterial.id, CuttingMaterial.name, func.count(CuttingLine.id))
+        .select_from(CuttingLine)
+        .join(CuttingOrder, CuttingOrder.id == CuttingLine.order_id)
+        .join(CuttingMaterial, CuttingMaterial.id == CuttingLine.material_id)
+        .where(*live)
+        .group_by(CuttingMaterial.id, CuttingMaterial.name)
+    )
+    thickness_query = (
+        select(CuttingLine.thickness_mm, func.count(CuttingLine.id))
+        .select_from(CuttingLine)
+        .join(CuttingOrder, CuttingOrder.id == CuttingLine.order_id)
+        .where(*live)
+        .group_by(CuttingLine.thickness_mm)
+        .order_by(CuttingLine.thickness_mm)
+    )
+    if material_id is not None:
+        thickness_query = thickness_query.where(CuttingLine.material_id == material_id)
+    thickness_rows = await db.execute(thickness_query)
+    return OrderListResponse(
+        items=[order_response(loaded[i], user.id) for i in ids],
+        total=total,
+        page=page,
+        page_size=page_size,
+        tab_counts=TabCounts(open=open_count, mine=mine_count),
+        facets=Facets(
+            materials=sorted(
+                (FacetMaterial(id=r[0], name=r[1], count=r[2]) for r in material_rows),
+                key=lambda item: item.name.casefold(),
+            ),
+            thicknesses=[FacetThickness(value=float(r[0]), count=r[1]) for r in thickness_rows],
+        ),
+    )

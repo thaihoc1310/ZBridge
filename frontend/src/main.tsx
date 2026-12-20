@@ -1,4 +1,4 @@
-import { StrictMode, type ReactNode } from "react";
+import { lazy, StrictMode, Suspense, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import {
   QueryClient,
@@ -30,6 +30,18 @@ import { UsersPage } from "./pages/UsersPage";
 import { MentionSettingsPage } from "./pages/MentionSettingsPage";
 import "./index.css";
 
+// Cutting screens pull in the CAD stack, so they load on demand.
+const CuttingBoardPage = lazy(() => import("./pages/CuttingBoardPage").then((m) => ({ default: m.CuttingBoardPage })));
+const CuttingOrderFormPage = lazy(() => import("./pages/CuttingOrderFormPage").then((m) => ({ default: m.CuttingOrderFormPage })));
+
+// A deploy replaces hashed chunks; a board left open then 404s on lazy imports. Reload once (not in a loop).
+window.addEventListener("vite:preloadError", () => {
+  const last = Number(sessionStorage.getItem("zbridge.preload-reload") ?? 0);
+  if (Date.now() - last < 10_000) return;
+  sessionStorage.setItem("zbridge.preload-reload", String(Date.now()));
+  location.reload();
+});
+
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: { retry: 1, staleTime: 15_000, refetchOnWindowFocus: false },
@@ -38,6 +50,7 @@ const queryClient = new QueryClient({
 
 /** Where to send someone whose role does not include the dashboard. */
 const LANDING_FALLBACKS: Array<[PermissionCode, string]> = [
+  [PERMISSIONS.cuttingRead, "/cutting"],
   [PERMISSIONS.customerRead, "/customers"],
   [PERMISSIONS.activityRead, "/activity"],
   [PERMISSIONS.modelActivityRead, "/activity?view=model"],
@@ -133,6 +146,31 @@ function App() {
           }
         />
         <Route
+          path="/cutting"
+          element={
+            <Guard code={PERMISSIONS.cuttingRead}>
+              <Suspense fallback={null}><CuttingBoardPage /></Suspense>
+            </Guard>
+          }
+        />
+        <Route path="/cutting/orders/:id" element={<CuttingOrderRedirect />} />
+        <Route
+          path="/cutting/new"
+          element={
+            <Guard code={PERMISSIONS.cuttingWrite}>
+              <Suspense fallback={null}><CuttingOrderFormPage /></Suspense>
+            </Guard>
+          }
+        />
+        <Route
+          path="/cutting/orders/:id/edit"
+          element={
+            <Guard code={PERMISSIONS.cuttingWrite}>
+              <Suspense fallback={null}><CuttingOrderFormPage /></Suspense>
+            </Guard>
+          }
+        />
+        <Route
           path="/activity"
           element={
             <Guard
@@ -168,6 +206,11 @@ function App() {
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );
+}
+
+function CuttingOrderRedirect() {
+  const { id = "" } = useParams();
+  return <Navigate to={`/cutting?order=${id}`} replace />;
 }
 
 function LegacyGroupRedirect() {

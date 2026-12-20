@@ -43,6 +43,11 @@ DEBT_PAYMENT_CONFIRMATION_MANAGE = "debt_payment_confirmation:manage"
 
 DRIVE_CONVERSION_MANAGE = "drive_conversion:manage"
 
+CUTTING_READ = "cutting:read"
+CUTTING_WORK = "cutting:work"
+CUTTING_WRITE = "cutting:write"
+CUTTING_MATERIAL_MANAGE = "cutting_material:manage"
+
 ACTIVITY_READ = "activity:read"
 MODEL_ACTIVITY_READ = "model_activity:read"
 
@@ -60,6 +65,7 @@ CATEGORY_CUSTOMER = "Khách hàng"
 CATEGORY_MESSAGE = "Tin nhắn"
 CATEGORY_MENTION = "Tag tên tự động"
 CATEGORY_DEBT = "Nhắc công nợ"
+CATEGORY_CUTTING = "Việc cắt"
 CATEGORY_ACTIVITY = "Nhật ký"
 CATEGORY_ADMIN = "Người dùng & phân quyền"
 
@@ -113,6 +119,10 @@ PERMISSION_CATALOG: tuple[PermissionDef, ...] = (
     PermissionDef(
         DRIVE_CONVERSION_MANAGE, "Quản lý chuyển Excel sang Google Sheets", CATEGORY_TOOLS
     ),
+    PermissionDef(CUTTING_READ, "Xem phiếu cắt và tải bản vẽ", CATEGORY_CUTTING),
+    PermissionDef(CUTTING_WORK, "Nhận, trả và hoàn thành việc cắt", CATEGORY_CUTTING),
+    PermissionDef(CUTTING_WRITE, "Tạo, sửa và thu hồi phiếu cắt", CATEGORY_CUTTING),
+    PermissionDef(CUTTING_MATERIAL_MANAGE, "Quản lý danh mục chất liệu", CATEGORY_CUTTING),
     PermissionDef(ACTIVITY_READ, "Xem nhật ký vận hành", CATEGORY_ACTIVITY),
     PermissionDef(MODEL_ACTIVITY_READ, "Xem nhật ký gọi model", CATEGORY_ACTIVITY),
     PermissionDef(USER_READ, "Xem danh sách người dùng", CATEGORY_ADMIN),

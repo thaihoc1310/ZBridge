@@ -7,17 +7,21 @@
     "dev": "vite --host 0.0.0.0",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
-    "preview": "vite preview --host 0.0.0.0"
+    "preview": "vite preview --host 0.0.0.0",
+    "test": "node --test \"src/**/*.test.ts\""
   },
   "dependencies": {
+    "@mlightcad/libredwg-web": "0.9.14",
     "@tanstack/react-query": "^5.62.7",
     "clsx": "^2.1.1",
+    "dxf-viewer": "1.0.51",
     "framer-motion": "^11.15.0",
     "lucide-react": "^0.468.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-router-dom": "^7.1.1",
-    "tailwind-merge": "^2.6.0"
+    "tailwind-merge": "^2.6.0",
+    "three": "0.186.1"
   },
   "devDependencies": {
     "@eslint/js": "^9.17.0",
@@ -36,4 +40,3 @@
     "vite": "^6.0.5"
   }
 }
-

@@ -1,13 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ArrowUpRight, AtSign, BellRing, CalendarDays, CheckCircle2, Clock3, Copy, ExternalLink, FileSpreadsheet, IdCard, MessageSquareText, Pencil, ReceiptText, Send, UsersRound, WalletCards, XCircle, type LucideIcon } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, AtSign, BellRing, CalendarDays, CheckCircle2, Clock3, Copy, ExternalLink, FileSpreadsheet, IdCard, MessageSquareText, Pencil, ReceiptText, Scissors, Send, UsersRound, WalletCards, XCircle, type LucideIcon } from "lucide-react";
 import { useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, ApiError } from "../api/client";
 import type { Customer, DeliveryLog } from "../api/types";
 import { Button } from "../components/ui/Button";
 import { LoadingOverlay } from "../components/ui/LoadingOverlay";
 import { Modal } from "../components/ui/Modal";
 import { StatusBadge } from "../components/ui/StatusBadge";
+import { CustomerCuttingSection } from "../features/cutting/CustomerCuttingSection";
 import { DebtConfirmModal, DebtStatusOptions, DebtFileEditorModal, LastPaidEditorModal, NoteEditorModal, type DebtConfirmation } from "../features/customers/CustomerFields";
 import { DebtReminderModal } from "../features/debt-reminders/DebtReminderModal";
 import { ManualDebtReminderModal } from "../features/debt-reminders/ManualDebtReminderModal";
@@ -19,6 +20,7 @@ import { usePermissions } from "../lib/session";
 export function CustomerDetailPage() {
   const { id = "" } = useParams();
   const { can } = usePermissions();
+  const navigate = useNavigate();
   const canUpdate = can(PERMISSIONS.customerUpdate);
   const [composerOpen, setComposerOpen] = useState(false);
   const [mentionOpen, setMentionOpen] = useState(false);
@@ -78,10 +80,13 @@ export function CustomerDetailPage() {
           {can(PERMISSIONS.messageSend) && <CustomerAction icon={MessageSquareText} title="Gửi tin nhắn" description="Soạn và gửi tin nhắn văn bản vào nhóm" onClick={() => setComposerOpen(true)} disabled={!item.is_available} primary />}
           {can(PERMISSIONS.mentionRead) && <CustomerAction icon={AtSign} title="Tag tên tự động" description="Tag lại người được chọn sau một khoảng chờ" onClick={() => setMentionOpen(true)} disabled={!item.is_available} />}
           {can(PERMISSIONS.debtReminderRead) && <CustomerAction icon={ReceiptText} title="Nhắc thanh toán công nợ" description="Gửi ảnh Google Sheet, link và nội dung nhắc hàng tháng" onClick={() => setDebtReminderOpen(true)} disabled={!item.is_available} />}
+          {can(PERMISSIONS.cuttingWrite) && <CustomerAction icon={Scissors} title="Tạo phiếu cắt" description="Tạo phiếu cắt với bản vẽ cho khách này" onClick={() => navigate(`/cutting/new?customer=${item.id}`)} />}
           {can(PERMISSIONS.debtReminderSend) && <CustomerAction icon={BellRing} title="Nhắc công nợ ngay" description={!item.has_debt ? "Khách hàng đã thanh toán" : !item.debt_file_url ? "Cần thêm file công nợ trước khi gửi" : "Gửi ngay ảnh, link và nội dung nhắc đã cấu hình"} onClick={() => setManualDebtReminderOpen(true)} disabled={!item.is_available || !item.has_debt || !item.debt_file_url} />}
         </div>
         <div className="mt-5 rounded-xl border border-dashed border-border bg-muted/40 px-4 py-3 text-center text-xs text-muted-foreground">Các chức năng mới sẽ được bổ sung tại đây.</div>
       </section>
+
+      <CustomerCuttingSection customerId={item.id} />
 
       <section className="card p-6 sm:p-8">
         <SectionTitle title="Thông tin nhóm" description="Dữ liệu kỹ thuật được cập nhật từ lần đồng bộ Zalo gần nhất." />

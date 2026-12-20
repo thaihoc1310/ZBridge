@@ -17,7 +17,7 @@ người dùng ──HTTPS──▶ Cloudflare ──tunnel──▶ frontend:80
 | `postgres` | dữ liệu khách hàng, công nợ, người dùng | volume `postgres-data` |
 | `redis` | broker cho Celery + bộ đếm gộp cảnh báo | volume `redis-data` |
 | `migrate` | `alembic upgrade head` rồi thoát | one-shot, backend chờ nó xong |
-| `backend` | API FastAPI | |
+| `backend` | API FastAPI | volume `cutting-files` (bản vẽ phiếu cắt) |
 | `frontend` | nginx: web + proxy `/api` | listen 8080, chạy uid 101 |
 | `zalo-gateway` | nói chuyện với Zalo, giữ session | **chỉ 1 instance**, volume `zalo-session` |
 | `celery-worker` | gửi tin, nhắc công nợ, tag tên, dọn log | queue `celery` |
@@ -274,7 +274,7 @@ Nội dung tin nhắn dùng làm ngữ cảnh chỉ lưu `MENTION_CONTEXT_RETENT
 
 ## 9. Backup và phục hồi
 
-Backup gồm dump Postgres và gói session Zalo, nén rồi **mã hoá GPG AES-256**, sau
+Backup gồm dump Postgres, gói session Zalo và gói bản vẽ phiếu cắt, nén rồi **mã hoá GPG AES-256**, sau
 đó đẩy lên bucket S3 tương thích. Với Cloudflare R2 (10GB miễn phí, egress miễn phí):
 
 1. R2 → Create bucket, ví dụ `zbridge-backups`.
@@ -325,6 +325,16 @@ docker run --rm --env-file .env.prod -v /tmp/restore:/out rclone/rclone \
   copy r2:zbridge-backups/prod /out --include "postgres-*"
 gpg -d /tmp/restore/postgres-YYYYmmdd-HHMMSS.sql.gz.gpg | gunzip | \
   dc exec -T postgres psql -U zbridge -d zbridge
+```
+
+### Phục hồi bản vẽ phiếu cắt
+
+Lấy gói `cutting-files-*` **cùng mốc giờ** với dump database vừa phục hồi; gói khác
+mốc sẽ thừa hoặc thiếu tệp so với các dòng `cutting_files` trong DB.
+
+```bash
+gpg -d /tmp/restore/cutting-files-YYYYmmdd-HHMMSS.tgz.gpg | \
+  docker run --rm -i -v zbridge_cutting-files:/data alpine tar xzf - -C /data
 ```
 
 ### Phục hồi session Zalo (để đỡ quét QR lại)
