@@ -75,7 +75,7 @@ export function FilesPanel({ code, files }: { code: string; files: CuttingFile[]
   const [previewId, setPreviewId] = useState<string | null>(firstCad?.id ?? null);
   const [overlay, setOverlay] = useState<CuttingFile | null>(null);
   const closeOverlay = useCallback(() => setOverlay(null), []);
-  const preview = files.find((file) => file.id === previewId) ?? null;
+  const preview = files.find((file) => file.id === previewId) ?? firstCad ?? null;
 
   // One previewed drawing (the usual case): its name sits in the header and the viewer toolbar has download, so no list row.
   const single = files.length === 1 && preview;

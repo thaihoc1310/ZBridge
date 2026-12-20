@@ -1,5 +1,5 @@
 import { CircleAlert, Eye, File as FileIcon, RotateCw, UploadCloud, X } from "lucide-react";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { cn } from "../../../lib/cn";
 import { errorText, uploadCuttingFile } from "../api";
 import { formatBytes } from "../format";
@@ -11,6 +11,7 @@ export type Upload = { key: string; name: string; size: number; progress: number
 export function useUploads(initial: CuttingFile[], onAdded: (key: string, file: File) => void) {
   const [uploads, setUploads] = useState<Upload[]>(() => initial.map((file) => ({ key: file.id, name: file.name, size: file.size_bytes, progress: 1, status: "done", remote: file })));
   const aborts = useRef(new Map<string, () => void>());
+  useEffect(() => { const jobs = aborts.current; return () => jobs.forEach((abort) => abort()); }, []);
   const patch = useCallback((key: string, changes: Partial<Upload>) => setUploads((list) => list.map((item) => (item.key === key ? { ...item, ...changes } : item))), []);
 
   const start = useCallback((key: string, file: File) => {

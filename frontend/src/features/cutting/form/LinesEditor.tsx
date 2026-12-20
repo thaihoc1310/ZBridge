@@ -10,7 +10,7 @@ import { Combobox } from "./Combobox";
 import { blankLine, type DraftLine, type LineIssue } from "./draft";
 
 type Props = {
-  lines: DraftLine[]; onChange: (lines: DraftLine[]) => void; materials: Material[]; issues: Record<string, LineIssue>;
+  lines: DraftLine[]; onChange: (update: (lines: DraftLine[]) => DraftLine[]) => void; materials: Material[]; issues: Record<string, LineIssue>;
   locked: Map<string, CuttingLine>; held: Map<string, CuttingLine>; showErrors: boolean;
 };
 
@@ -19,7 +19,7 @@ export function LinesEditor({ lines, onChange, materials, issues, locked, held, 
   const create = useCreateMaterial();
   const toOption = (material: Material) => ({ value: material.id, label: material.name, leading: <MaterialDot name={material.name} /> });
   const options = materials.filter((material) => material.is_active).map(toOption);
-  const patch = (key: string, changes: Partial<DraftLine>) => onChange(lines.map((line) => (line.key === key ? { ...line, ...changes } : line)));
+  const patch = (key: string, changes: Partial<DraftLine>) => onChange((cur) => cur.map((line) => (line.key === key ? { ...line, ...changes } : line)));
   const addMaterial = can(PERMISSIONS.cuttingMaterialManage)
     ? (key: string) => async (name: string) => { const made = await create.mutateAsync(name); patch(key, { materialId: made.id, hint: undefined }); }
     : undefined;
@@ -41,7 +41,7 @@ export function LinesEditor({ lines, onChange, materials, issues, locked, held, 
                 <label className="mb-1 block text-xs font-medium text-muted-foreground min-[900px]:sr-only">Chất liệu</label>
                 {lock ? <p className="flex min-h-12 items-center gap-2 text-lg font-semibold"><MaterialDot name={lock.material_name} />{lock.material_name}</p> : (
                   <Combobox label={`Chất liệu việc ${index + 1}`} options={options} current={hidden(line)} value={line.materialId} onChange={(value) => patch(line.key, { materialId: value, hint: undefined })}
-                    placeholder={line.hint ? `Gợi ý: ${line.hint}` : "Chọn chất liệu"} invalid={Boolean(issue.material)} onCreate={addMaterial?.(line.key)} />
+                    placeholder={line.hint ? `Gợi ý: ${line.hint}` : "Chọn chất liệu"} invalid={Boolean(issue.material)} onCreate={addMaterial?.(line.key)} blockedNames={materials.filter((material) => !material.is_active).map((material) => material.name)} />
                 )}
                 {issue.material && <p className="mt-1 text-xs font-medium text-danger-fg">{issue.material}</p>}
               </div>
@@ -78,7 +78,7 @@ export function LinesEditor({ lines, onChange, materials, issues, locked, held, 
                 <span title={lock ? "Việc đã cắt xong, không sửa được" : "Đang có người cắt: gỡ người nhận trước nếu muốn xóa"} className="flex h-12 w-11 items-center justify-center text-muted-foreground"><Lock className="h-4 w-4" /></span>
               ) : (
                 <Button variant="ghost" className="h-12 w-11 p-0 text-muted-foreground hover:text-danger-fg" aria-label={`Xóa việc ${index + 1}`} disabled={lines.length === 1}
-                  onClick={() => onChange(lines.filter((item) => item.key !== line.key))}><Trash2 className="h-4 w-4" /></Button>
+                  onClick={() => onChange((cur) => cur.filter((item) => item.key !== line.key))}><Trash2 className="h-4 w-4" /></Button>
               )}
             </div>
             {lock && <p className="mt-2 flex items-center gap-1.5 text-sm text-muted-foreground"><Lock className="h-3.5 w-3.5" />Đã cắt xong, không sửa được việc này.</p>}
@@ -87,7 +87,7 @@ export function LinesEditor({ lines, onChange, materials, issues, locked, held, 
           </div>
         );
       })}
-      <Button variant="secondary" className="w-full justify-center border-dashed" onClick={() => onChange([...lines, blankLine()])}><Plus className="h-4 w-4" />Thêm việc</Button>
+      <Button variant="secondary" className="w-full justify-center border-dashed" onClick={() => onChange((cur) => [...cur, blankLine()])}><Plus className="h-4 w-4" />Thêm việc</Button>
     </div>
   );
 }

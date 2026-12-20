@@ -10,8 +10,9 @@ export type ListParams = Record<string, string | number | string[] | undefined |
 export const useOrders = (params: ListParams) =>
   useQuery({ queryKey: ["cutting", "orders", params], queryFn: () => api<OrderList>(`/cutting/orders${queryString(params)}`), placeholderData: (previous) => previous, ...POLL });
 
-export const useOrder = (id: string | null) =>
-  useQuery({ queryKey: ["cutting", "order", id], queryFn: () => api<CuttingOrder>(`/cutting/orders/${id}`), enabled: Boolean(id), ...POLL });
+/** `fresh`: refetch on mount even when cached, so an edit form never starts from a stale order. */
+export const useOrder = (id: string | null, fresh = false) =>
+  useQuery({ queryKey: ["cutting", "order", id], queryFn: () => api<CuttingOrder>(`/cutting/orders/${id}`), enabled: Boolean(id), ...POLL, ...(fresh && { refetchOnMount: "always" as const }) });
 
 export const useStopRequests = (enabled: boolean) =>
   useQuery({ queryKey: ["cutting", "stop-requests"], queryFn: () => api<StopRequest[]>("/cutting/stop-requests"), enabled, ...POLL });
@@ -20,7 +21,7 @@ export const useChangeNotices = (enabled: boolean) =>
   useQuery({ queryKey: ["cutting", "change-notices"], queryFn: () => api<ChangeNotice[]>("/cutting/change-notices"), enabled, ...POLL });
 
 export const useEvents = (id: string, enabled: boolean) =>
-  useQuery({ queryKey: ["cutting", "events", id], queryFn: () => api<CuttingEvent[]>(`/cutting/orders/${id}/events`), enabled });
+  useQuery({ queryKey: ["cutting", "events", id], queryFn: () => api<CuttingEvent[]>(`/cutting/orders/${id}/events`), enabled, ...POLL });
 
 export const useMaterials = (includeInactive = false) =>
   useQuery({ queryKey: ["cutting", "materials", includeInactive], queryFn: () => api<Material[]>(`/cutting/materials${queryString({ include_inactive: includeInactive ? "true" : undefined })}`), staleTime: 60_000 });

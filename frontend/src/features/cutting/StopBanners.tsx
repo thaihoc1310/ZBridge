@@ -53,7 +53,7 @@ function ChangeBanner({ notice }: { notice: ChangeNotice }) {
           ))}
         </ul>
       </div>
-      <Button variant="secondary" className="min-h-12 shrink-0 px-6" loading={acknowledge.isPending} onClick={() => acknowledge.mutate({ path: "acknowledge-changes" })}>
+      <Button variant="secondary" className="min-h-12 shrink-0 px-6" loading={acknowledge.isPending} onClick={() => acknowledge.mutate({ path: "acknowledge-changes", body: { until: notice.events[notice.events.length - 1]?.created_at } })}>
         Đã biết
       </Button>
     </div>

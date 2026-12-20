@@ -47,12 +47,13 @@ function Detail({ order, material, thickness, offline }: { order: CuttingOrder; 
   const live = order.status === "OPEN";
   const busy = offline || action.isPending;
   const pendingPath = action.isPending ? action.variables?.path ?? "" : "";
+  const claiming = action.isPending && action.variables?.path === "claim" ? (action.variables.body as { line_ids: string[] }).line_ids : [];
 
   const run = (path: string, body?: unknown, onDone?: () => void) => action.mutate({ path, body }, { onSuccess: onDone });
   const lineAction = (line: CuttingLine, verb: string) => `lines/${line.id}/${verb}`;
   const handlers = {
     claim: (line: CuttingLine) => run("claim", { line_ids: [line.id], content_version: order.content_version }),
-    complete: (line: CuttingLine) => run(lineAction(line, "complete"), undefined, () =>
+    complete: (line: CuttingLine) => run(lineAction(line, "complete"), { content_version: order.content_version }, () =>
       toast(`Đã xong việc ${line.no}`, { action: { label: "Hoàn tác", run: () => action.mutate({ path: lineAction(line, "reopen") }) } })),
     release: (line: CuttingLine) => setConfirm({ kind: "release", line }),
     reopen: (line: CuttingLine) => run(lineAction(line, "reopen")),
@@ -103,7 +104,7 @@ function Detail({ order, material, thickness, offline }: { order: CuttingOrder; 
           <ul className="space-y-3">
             {order.lines.map((line) => (
               <LineRow key={line.id} line={line} orderStatus={order.status} canWork={canWork} canWrite={canWrite} blocked={busy}
-                pending={pendingPath.includes(line.id)} match={filtering && matches(line)} dim={filtering && !matches(line)} handlers={handlers} />
+                pending={pendingPath.includes(line.id) || claiming.includes(line.id)} match={filtering && matches(line)} dim={filtering && !matches(line)} handlers={handlers} />
             ))}
           </ul>
         </section>

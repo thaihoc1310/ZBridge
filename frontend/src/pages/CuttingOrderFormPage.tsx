@@ -58,13 +58,15 @@ function Form({ order, source, onReload }: { order?: CuttingOrder; source?: Cutt
   const [error, setError] = useState("");
   const [conflict, setConflict] = useState(false);
   const [confirmEmpty, setConfirmEmpty] = useState(false);
+  const [confirmReload, setConfirmReload] = useState(false);
+  const reloadButton = <Button variant="secondary" className="ml-auto shrink-0" onClick={() => setConfirmReload(true)}>Tải lại phiếu</Button>;
   const [autoNote, setAutoNote] = useState("");
   const [submitted, setSubmitted] = useState(false);
   const [viewing, setViewing] = useState<CuttingFile | null>(null);
   const closeViewing = useCallback(() => setViewing(null), []);
   const token = useRef(crypto.randomUUID());
   // Fixed at mount: the revise is checked against the content this form was edited from, never the polled order.
-  const baseVersion = useRef(order?.content_version ?? 0);
+  const [baseVersion] = useState(order?.content_version ?? 0);
   const [inProgress] = useState(() => (order?.lines ?? []).some((line) => line.status !== "OPEN"));
 
   // Parsed drawings by upload key; only uploads still in the list count.
@@ -80,6 +82,7 @@ function Form({ order, source, onReload }: { order?: CuttingOrder; source?: Cutt
     return seed;
   });
   const onDrawing = useCallback((key: string, file: File) => {
+    if (file.size > 10 * 1024 * 1024) return; // parsing runs on the main thread; suggestions are optional
     void suggestFromFile(file).then((items) => setDrawings((prev) => new Map(prev).set(key, { kind: /\.dwg$/i.test(file.name) ? "dwg" : "dxf", items })));
   }, []);
   const files = useUploads(order?.files ?? [], onDrawing);
@@ -135,11 +138,11 @@ function Form({ order, source, onReload }: { order?: CuttingOrder; source?: Cutt
     mutationFn: () => {
       const payload = { due_at: fromDatetimeLocalValue(due), lines: effective.map(toInput), file_ids: fileIds };
       if (!order) return api<CuttingOrder>("/cutting/orders", { method: "POST", body: JSON.stringify({ ...payload, client_token: token.current, customer_id: customerId } satisfies OrderCreate) });
-      const body: OrderRevise = { ...payload, expected_version: baseVersion.current, reason: reason.trim() || null };
+      const body: OrderRevise = { ...payload, expected_version: baseVersion, reason: reason.trim() || null };
       if (customerId !== order.customer.id) body.customer_id = customerId;
       return api<CuttingOrder>(`/cutting/orders/${order.id}/revise`, { method: "POST", body: JSON.stringify(body) });
     },
-    onSuccess: (saved) => { setSubmitted(true); void queryClient.invalidateQueries({ queryKey: ["cutting"] }); navigate(`/cutting/orders/${saved.id}`); },
+    onSuccess: (saved) => { setSubmitted(true); queryClient.setQueryData(["cutting", "order", saved.id], saved); void queryClient.invalidateQueries({ queryKey: ["cutting"] }); navigate(`/cutting/orders/${saved.id}`); },
     onError: (failure) => {
       setError(errorText(failure));
       if (failure instanceof ApiError && failure.status === 409 && failure.code === "ORDER_CHANGED") setConflict(true);
@@ -179,7 +182,8 @@ function Form({ order, source, onReload }: { order?: CuttingOrder; source?: Cutt
       <h1 className="mb-6 text-2xl font-semibold leading-tight text-foreground">{order ? <>Sửa phiếu <span className="font-mono">{order.code}</span></> : source ? <>Tạo lại từ <span className="font-mono">{source.code}</span></> : "Tạo phiếu cắt"}</h1>
       <div className="grid gap-6 min-[1100px]:grid-cols-[minmax(0,1fr)_320px] min-[1100px]:items-start">
         <div className="space-y-5">
-          {error && <div role="alert" className="flex gap-3 rounded-xl border border-danger-border bg-danger-bg p-4 text-sm font-medium text-danger-fg"><TriangleAlert className="h-5 w-5 shrink-0" />{error}{conflict && onReload && <Button variant="secondary" className="ml-auto shrink-0" onClick={onReload}>Tải lại phiếu</Button>}</div>}
+          {error && <div role="alert" className="flex gap-3 rounded-xl border border-danger-border bg-danger-bg p-4 text-sm font-medium text-danger-fg"><TriangleAlert className="h-5 w-5 shrink-0" />{error}{conflict && onReload && reloadButton}</div>}
+          {order && onReload && order.content_version !== baseVersion && !conflict && <div role="alert" className="flex gap-3 rounded-xl border border-warning-border bg-warning-bg p-4 text-sm font-medium text-warning-fg"><TriangleAlert className="h-5 w-5 shrink-0" />Phiếu vừa được người khác sửa. Lưu bây giờ sẽ bị từ chối — bấm Tải lại phiếu để lấy bản mới (phần đang sửa sẽ mất).{reloadButton}</div>}
           <Section title="Khách hàng và hạn" note={inProgress ? "Đã có người nhận việc. Muốn đổi khách hãy thu hồi phiếu và tạo phiếu mới." : undefined}>
             <div className="grid gap-5 sm:grid-cols-2">
               <div>
@@ -235,6 +239,9 @@ function Form({ order, source, onReload }: { order?: CuttingOrder; source?: Cutt
       <Modal open={confirmEmpty} onClose={() => setConfirmEmpty(false)} title="Phiếu chưa có bản vẽ" description="Phiếu chưa có bản vẽ. Vẫn đăng?">
         <div className="flex justify-end gap-3"><Button variant="ghost" onClick={() => setConfirmEmpty(false)}>Quay lại</Button><Button onClick={() => { setConfirmEmpty(false); submit(true); }}>Vẫn đăng</Button></div>
       </Modal>
+      <Modal open={confirmReload} onClose={() => setConfirmReload(false)} title="Tải lại phiếu" description="Phần bạn đang sửa sẽ mất và được thay bằng bản mới của phiếu.">
+        <div className="flex justify-end gap-3"><Button variant="ghost" onClick={() => setConfirmReload(false)}>Quay lại</Button><Button onClick={() => { setConfirmReload(false); onReload?.(); }}>Tải lại</Button></div>
+      </Modal>
       {viewing && <FileOverlay code={order?.code} file={viewing} onClose={closeViewing} />}
     </div>
   );
@@ -245,12 +252,15 @@ const fmtDue = (value: string) => `${value.slice(8, 10)}/${value.slice(5, 7)} ·
 export function CuttingOrderFormPage() {
   const { id } = useParams();
   const from = useSearchParams()[0].get("from");
-  const query = useOrder(id ?? from);
+  const query = useOrder(id ?? from, Boolean(id));
   const [reload, setReload] = useState(0);
+  // The closed notice only gates opening the form; a poll that closes the order mid-edit must not unmount it.
+  const [opened, setOpened] = useState(false);
+  if (query.data?.status === "OPEN" && !opened) setOpened(true);
   if (!id && !from) return <Form />;
-  if (query.isLoading) return <div className="space-y-4"><div className="h-10 w-64 animate-pulse rounded-xl bg-muted" /><div className="h-64 animate-pulse rounded-xl bg-muted" /></div>;
+  if (query.isLoading || (id && query.data && !query.isFetchedAfterMount)) return <div className="space-y-4"><div className="h-10 w-64 animate-pulse rounded-xl bg-muted" /><div className="h-64 animate-pulse rounded-xl bg-muted" /></div>;
   if (!query.data) return <EmptyState icon={TriangleAlert} title="Không tìm thấy phiếu cắt"><Link to="/cutting" className="font-semibold text-accent">Về danh sách</Link></EmptyState>;
   if (!id) return <Form key={query.data.id} source={query.data} />;
-  if (query.data.status !== "OPEN") return <EmptyState icon={TriangleAlert} title="Phiếu đã đóng nên không sửa được"><Link to={`/cutting/orders/${id}`} className="font-semibold text-accent">Xem phiếu</Link></EmptyState>;
+  if (query.data.status !== "OPEN" && !opened) return <EmptyState icon={TriangleAlert} title="Phiếu đã đóng nên không sửa được"><Link to={`/cutting/orders/${id}`} className="font-semibold text-accent">Xem phiếu</Link></EmptyState>;
   return <Form key={`${query.data.id}-${reload}`} order={query.data} onReload={() => void query.refetch().then(() => setReload((n) => n + 1))} />;
 }

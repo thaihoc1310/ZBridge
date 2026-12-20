@@ -165,16 +165,20 @@ function App() {
         <Route
           path="/cutting/new"
           element={
-            <Guard code={PERMISSIONS.cuttingWrite}>
-              <Suspense fallback={null}><CuttingOrderFormPage /></Suspense>
+            <Guard code={PERMISSIONS.cuttingRead}>
+              <Guard code={PERMISSIONS.cuttingWrite}>
+                <Suspense fallback={null}><CuttingOrderFormPage /></Suspense>
+              </Guard>
             </Guard>
           }
         />
         <Route
           path="/cutting/orders/:id/edit"
           element={
-            <Guard code={PERMISSIONS.cuttingWrite}>
-              <Suspense fallback={null}><CuttingOrderFormPage /></Suspense>
+            <Guard code={PERMISSIONS.cuttingRead}>
+              <Guard code={PERMISSIONS.cuttingWrite}>
+                <Suspense fallback={null}><CuttingOrderFormPage /></Suspense>
+              </Guard>
             </Guard>
           }
         />

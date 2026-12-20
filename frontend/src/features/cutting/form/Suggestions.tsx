@@ -22,6 +22,7 @@ export function Suggestions({ items, materials, canManage, onApply, onCreateMate
 }) {
   const [skipped, setSkipped] = useState<Set<string>>(new Set());
   const [error, setError] = useState("");
+  const [creating, setCreating] = useState(false);
   if (!items.length) return null;
   const chosen = items.filter((item) => !skipped.has(suggestionKey(item)));
   const known = (item: Suggestion) => findMaterial(materials, item.material);
@@ -42,7 +43,7 @@ export function Suggestions({ items, materials, canManage, onApply, onCreateMate
               {match && !match.is_active && <span className="text-sm text-warning-fg">đang ẩn trong danh mục</span>}
               {!match && (
                 <span className="text-sm text-warning-fg">
-                  chưa có trong danh mục{canManage && <button type="button" className="ml-2 font-semibold text-accent underline" onClick={() => { setError(""); onCreateMaterial(item.material).catch((failure) => setError(errorText(failure))); }}>Thêm chất liệu</button>}
+                  chưa có trong danh mục{canManage && <button type="button" disabled={creating} className="ml-2 font-semibold text-accent underline disabled:opacity-50" onClick={() => { setError(""); setCreating(true); onCreateMaterial(item.material).catch((failure) => setError(errorText(failure))).finally(() => setCreating(false)); }}>Thêm chất liệu</button>}
                 </span>
               )}
             </li>

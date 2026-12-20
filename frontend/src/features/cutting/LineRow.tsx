@@ -2,7 +2,7 @@ import { Check, Lock, Undo2 } from "lucide-react";
 import { Button } from "../../components/ui/Button";
 import { cn } from "../../lib/cn";
 import { MaterialDot, useNow } from "./components";
-import { formatMm, formatTime } from "./format";
+import { formatDayTime, formatMm, formatTime } from "./format";
 import { materialColor } from "./materials";
 import type { CuttingLine, OrderStatus } from "./types";
 
@@ -45,7 +45,7 @@ export function LineRow({ line, orderStatus, canWork, canWrite, blocked, pending
         {line.note && <p className="mt-1.5 whitespace-pre-wrap break-words text-[15px] leading-relaxed text-foreground/80">{line.note}</p>}
         <p className="mt-1.5 flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
           {line.status === "OPEN" && <span className="font-medium">Chưa ai nhận</span>}
-          {line.status === "CLAIMED" && <span className="font-medium text-warning-fg">{line.mine ? "Bạn đang cắt" : `${line.claimed_by?.name ?? "Có người"} đang cắt`}{line.claimed_at && ` · nhận ${formatTime(line.claimed_at)}`}</span>}
+          {line.status === "CLAIMED" && <span className="font-medium text-warning-fg">{line.mine ? "Bạn đang cắt" : `${line.claimed_by?.name ?? "Có người"} đang cắt`}{line.claimed_at && ` · nhận ${formatDayTime(line.claimed_at).slice(0, 5) === formatDayTime(new Date().toISOString()).slice(0, 5) ? formatTime(line.claimed_at) : formatDayTime(line.claimed_at)}`}</span>}
           {done && <span className="inline-flex items-center gap-1 font-semibold text-success-fg"><Check className="h-4 w-4" />Xong · {line.claimed_by?.name ?? ""}{line.completed_at && ` · ${formatTime(line.completed_at)}`}</span>}
         </p>
       </div>

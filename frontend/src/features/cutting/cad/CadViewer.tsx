@@ -42,7 +42,7 @@ export function CadViewer({ file, onClose, className, fullscreen }: { file: Cutt
             if (cancelled) return;
             text = await dwgToDxf(await blob.arrayBuffer());
             dxfCache.set(file.id, text);
-            if (dxfCache.size > 8) dxfCache.delete(dxfCache.keys().next().value!);
+            if (dxfCache.size > 3) dxfCache.delete(dxfCache.keys().next().value!);
           }
           dxf = new Blob([text], { type: "application/dxf" });
         } else dxf = new Blob([decodeDxf(await blob.arrayBuffer())], { type: "application/dxf" });
@@ -63,6 +63,7 @@ export function CadViewer({ file, onClose, className, fullscreen }: { file: Cutt
     return () => {
       cancelled = true;
       abort.abort();
+      viewer.current?.GetRenderer()?.forceContextLoss();
       viewer.current?.Destroy();
       viewer.current = null;
       if (blobUrl) URL.revokeObjectURL(blobUrl);

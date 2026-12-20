@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, ClipboardList, Filter, Plus, Search, SearchX, Wifi, WifiOff, Layers, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, ClipboardList, Filter, Plus, Search, SearchX, Wifi, WifiOff, Layers, TriangleAlert, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { PageHeader } from "../components/PageHeader";
@@ -33,6 +33,7 @@ function Chip({ onRemove, children, label }: { onRemove: () => void; children: R
 
 type Facet = { key: string; label: string; count: number };
 const split = (value: string) => (value ? value.split(",").filter(Boolean) : []);
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const toggle = (list: string[], key: string) => (list.includes(key) ? list.filter((item) => item !== key) : [...list, key]);
 
 function Toggle({ on, onClick, children, center }: { on: boolean; onClick: () => void; children: React.ReactNode; center?: boolean }) {
@@ -120,10 +121,11 @@ function Board() {
   const tab = (TABS.find((item) => item.id === get("tab"))?.id ?? "open") as Tab;
   const material = get("material"); // comma-separated ids
   const thickness = get("thickness"); // comma-separated mm
-  const pickedMaterials = split(material);
-  const pickedThicknesses = split(thickness);
-  const customer = get("customer");
-  const page = Math.max(1, Number(get("page")) || 1);
+  // URL and localStorage are untrusted: only well-formed values reach the query.
+  const pickedMaterials = split(material).filter((id) => UUID.test(id));
+  const pickedThicknesses = split(thickness).filter((value) => Number.isFinite(Number(value)) && Number(value) > 0);
+  const customer = UUID.test(get("customer")) ? get("customer") : "";
+  const page = Math.max(1, Math.floor(Number(get("page"))) || 1);
   const storageKey = `zbridge.cutting.filter.${user.id}`;
 
   const patch = (changes: Record<string, string | null>) => {
@@ -135,7 +137,7 @@ function Board() {
 
   // Remembered filter applies only when the URL says nothing about it.
   useEffect(() => {
-    if (params.has("material") || params.has("thickness")) return;
+    if (params.has("material") || params.has("thickness") || params.has("customer") || params.has("q")) return;
     try {
       const saved = JSON.parse(localStorage.getItem(storageKey) ?? "{}") as { material?: string; thickness?: string };
       if (saved.material || saved.thickness) patch({ material: saved.material ?? null, thickness: saved.thickness ?? null });
@@ -158,6 +160,7 @@ function Board() {
   const stops = useStopRequests(canWork);
   const data = orders.data;
   const offline = orders.isError && isOffline(orders.error);
+  const failed = orders.isError && !data && !offline;
   const filtered = Boolean(material || thickness || customer || get("q"));
 
   // Keep picked values listed even when no open việc has them any more, so they can be unticked.
@@ -241,13 +244,17 @@ function Board() {
 
         {orders.isLoading ? (
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{[0, 1, 2, 3].map((key) => <div key={key} className="h-36 animate-pulse rounded-xl bg-muted" />)}</div>
+        ) : failed ? (
+          <div className="card"><EmptyState icon={TriangleAlert} title="Không tải được danh sách phiếu.">
+            <div className="mt-4 flex justify-center gap-2">{filtered && <Button variant="secondary" onClick={clearFilters}>Xóa lọc</Button>}<Button variant="secondary" onClick={() => void orders.refetch()}>Thử lại</Button></div>
+          </EmptyState></div>
         ) : data && data.items.length === 0 ? (
           <div className="card"><EmptyState icon={filtered ? SearchX : ClipboardList} title={filtered ? "Không có phiếu nào khớp bộ lọc" : tab === "mine" ? "Bạn chưa nhận việc nào" : "Chưa có phiếu cắt"}>
             {filtered && <Button variant="secondary" className="mt-4" onClick={clearFilters}>Xóa lọc</Button>}
             {!filtered && tab === "mine" && <Button variant="secondary" className="mt-4" onClick={() => patch({ tab: null })}>Xem phiếu đang mở</Button>}
           </EmptyState></div>
         ) : (
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          <div className={cn("grid gap-3 transition-opacity sm:grid-cols-2 xl:grid-cols-3", orders.isPlaceholderData && "opacity-60")}>
             {data?.items.map((item) => <OrderCard key={item.id} order={item} mine={mineCount(item)} onSelect={() => open(item)} />)}
           </div>
         )}

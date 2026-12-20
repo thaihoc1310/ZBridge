@@ -1,25 +1,29 @@
 import { Check, ChevronsUpDown, Plus } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { cn } from "../../../lib/cn";
-import { searchKey } from "../materials";
+import { errorText } from "../api";
+import { materialKey, searchKey } from "../materials";
 
 export type Option = { value: string; label: string; leading?: ReactNode };
 
 /** Searchable, accent-insensitive select. `onCreate` adds a "＋ Thêm “text”" row. */
-export function Combobox({ options, value, onChange, placeholder, onCreate, invalid, disabled, label, current }: {
+export function Combobox({ options, value, onChange, placeholder, onCreate, invalid, disabled, label, current, blockedNames }: {
   options: Option[]; value: string; onChange: (value: string) => void; placeholder: string;
   onCreate?: (text: string) => Promise<void> | void; invalid?: boolean; disabled?: boolean; label: string; current?: Option;
+  /** Names that exist but cannot be picked (deactivated): creating them would be rejected. */ blockedNames?: string[];
 }) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const [active, setActive] = useState(0);
+  const [failure, setFailure] = useState("");
   const root = useRef<HTMLDivElement>(null);
   const listId = useId();
   // `current`: the selected value when it is not offered (e.g. a deactivated material).
   const selected = options.find((option) => option.value === value) ?? (current?.value === value ? current : undefined);
   const query = searchKey(text.trim());
   const shown = useMemo(() => options.filter((option) => searchKey(option.label).includes(query)), [options, query]);
-  const canCreate = Boolean(onCreate && text.trim() && !options.some((option) => searchKey(option.label) === query));
+  const blocked = Boolean(text.trim() && blockedNames?.some((name) => materialKey(name) === materialKey(text)));
+  const canCreate = Boolean(onCreate && text.trim() && !blocked && !options.some((option) => searchKey(option.label) === query));
   const rows = shown.length + (canCreate ? 1 : 0);
 
   useEffect(() => {
@@ -31,13 +35,13 @@ export function Combobox({ options, value, onChange, placeholder, onCreate, inva
 
   const pick = (index: number) => {
     if (index < shown.length) onChange(shown[index].value);
-    else void onCreate?.(text.trim());
+    else { setFailure(""); Promise.resolve(onCreate?.(text.trim())).catch((error) => setFailure(errorText(error))); }
     setOpen(false);
     setText("");
   };
 
   return (
-    <div ref={root} className="relative">
+    <div ref={root} className="relative" onBlur={(event) => !root.current?.contains(event.relatedTarget as Node | null) && setOpen(false)}>
       <div className="relative">
         <input
           role="combobox" aria-expanded={open} aria-controls={listId} aria-label={label} aria-invalid={invalid} disabled={disabled} autoComplete="off"
@@ -70,9 +74,11 @@ export function Combobox({ options, value, onChange, placeholder, onCreate, inva
               <Plus className="h-4 w-4" />Thêm “{text.trim()}”
             </li>
           )}
-          {rows === 0 && <li className="px-3 py-4 text-center text-sm text-muted-foreground">Không có kết quả</li>}
+          {blocked && <li className="px-3 py-3 text-sm text-warning-fg">Chất liệu này đã bị ẩn — bật lại trong Chất liệu.</li>}
+          {rows === 0 && !blocked && <li className="px-3 py-4 text-center text-sm text-muted-foreground">Không có kết quả</li>}
         </ul>
       )}
+      {failure && <p role="alert" className="mt-1 text-xs font-medium text-danger-fg">{failure}</p>}
     </div>
   );
 }
