@@ -20,7 +20,7 @@ export function NowProvider({ children }: { children: ReactNode }) {
 const LINK_BASE = "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background active:scale-[.98]";
 /** Same look as <Button>, for a single <Link>/<a> instead of a link wrapping a button. */
 export const linkButton = {
-  primary: `${LINK_BASE} bg-gradient-to-r from-accent to-accent-secondary text-white shadow-sm hover:-translate-y-0.5 hover:brightness-110 hover:shadow-accent`,
+  primary: `${LINK_BASE} bg-gradient-to-r from-accent to-accent-secondary text-white shadow-sm hover:-translate-y-0.5 hover:brightness-110`,
   secondary: `${LINK_BASE} border border-border bg-card text-foreground hover:-translate-y-0.5 hover:border-accent/30 hover:bg-muted/60 hover:shadow-card`,
   ghost: `${LINK_BASE} text-muted-foreground hover:bg-muted hover:text-foreground`,
 };

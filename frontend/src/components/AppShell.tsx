@@ -118,7 +118,7 @@ export function AppShell() {
             aria-label="Về trang chủ"
             className="group flex shrink-0 items-center gap-2.5"
           >
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-accent to-accent-secondary shadow-sm transition group-hover:shadow-accent">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-accent to-accent-secondary shadow-sm">
               <Zap className="h-[18px] w-[18px] fill-white text-white" />
             </span>
             <span className="font-display text-xl leading-none text-foreground">
