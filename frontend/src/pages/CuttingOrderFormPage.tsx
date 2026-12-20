@@ -19,8 +19,9 @@ import { LinesEditor } from "../features/cutting/form/LinesEditor";
 import { findMaterial, Suggestions, suggestionKey } from "../features/cutting/form/Suggestions";
 import { UploadZone, useUploads } from "../features/cutting/form/uploads";
 import { vnDayAt, parseDecimal } from "../features/cutting/format";
+import { FileOverlay } from "../features/cutting/FilesPanel";
 import { useCreateMaterial } from "../features/cutting/MaterialsModal";
-import type { CuttingOrder, OrderCreate, OrderRevise } from "../features/cutting/types";
+import type { CuttingFile, CuttingOrder, OrderCreate, OrderRevise } from "../features/cutting/types";
 
 function Section({ title, children, note }: { title: string; children: React.ReactNode; note?: string }) {
   return (
@@ -59,6 +60,8 @@ function Form({ order, source, onReload }: { order?: CuttingOrder; source?: Cutt
   const [confirmEmpty, setConfirmEmpty] = useState(false);
   const [autoNote, setAutoNote] = useState("");
   const [submitted, setSubmitted] = useState(false);
+  const [viewing, setViewing] = useState<CuttingFile | null>(null);
+  const closeViewing = useCallback(() => setViewing(null), []);
   const token = useRef(crypto.randomUUID());
   // Fixed at mount: the revise is checked against the content this form was edited from, never the polled order.
   const baseVersion = useRef(order?.content_version ?? 0);
@@ -84,7 +87,9 @@ function Form({ order, source, onReload }: { order?: CuttingOrder; source?: Cutt
     .map((item) => ({ ...item, quantity: item.quantity - (applied.get(suggestionKey(item)) ?? 0) }))
     .filter((item) => item.quantity > 0), [drawings, applied, files.uploads]);
 
-  const locked = useMemo(() => new Map((order?.lines ?? []).filter((line) => line.status !== "OPEN").map((line) => [line.id, line])), [order]);
+  // Done lines are frozen; claimed ones stay editable (their holder keeps them) but cannot be removed.
+  const locked = useMemo(() => new Map((order?.lines ?? []).filter((line) => line.status === "DONE").map((line) => [line.id, line])), [order]);
+  const held = useMemo(() => new Map((order?.lines ?? []).filter((line) => line.status === "CLAIMED").map((line) => [line.id, line])), [order]);
   const effective = useMemo(() => lines.map((line) => (locked.has(line.key) ? fromServer(locked.get(line.key)!) : line)), [lines, locked]);
   const issues = useMemo(() => validateLines(effective), [effective]);
   const totalQty = effective.reduce((sum, line) => sum + (line.quantity || 0), 0);
@@ -179,7 +184,9 @@ function Form({ order, source, onReload }: { order?: CuttingOrder; source?: Cutt
             <div className="grid gap-5 sm:grid-cols-2">
               <div>
                 <label className="mb-1.5 block text-sm font-medium">Khách hàng</label>
-                <Combobox label="Khách hàng" options={customerOptions} value={customerId} onChange={setCustomerId} placeholder="Tìm khách hàng" disabled={inProgress} invalid={showErrors && !customerPicked} />
+                {inProgress && order
+                  ? <p className="flex min-h-12 items-center rounded-xl border border-border bg-muted/40 px-3.5 text-base font-semibold">{order.customer.name}</p>
+                  : <Combobox label="Khách hàng" options={customerOptions} value={customerId} onChange={setCustomerId} placeholder="Tìm khách hàng" invalid={showErrors && !customerPicked} />}
                 {showErrors && !customerPicked && <p className="mt-1 text-xs font-medium text-danger-fg">Chọn khách hàng</p>}
               </div>
               <div>
@@ -198,8 +205,8 @@ function Form({ order, source, onReload }: { order?: CuttingOrder; source?: Cutt
             </div>
           </Section>
 
-          <Section title="Bản vẽ" note={inProgress ? "Đã có người nhận việc. Muốn đổi bản vẽ hãy thu hồi phiếu và tạo phiếu mới." : source ? `Đã chép các việc chưa cắt xong của ${source.code}; bản vẽ cũ không chép sang — tải bản vẽ mới lên.` : "Tệp DXF/DWG có ghi chú dạng “Inox 304 dày 2mm, SL:2” sẽ được tự đọc thành việc cắt."}>
-            <UploadZone uploads={files.uploads} onAdd={files.add} onRemove={files.remove} onRetry={files.retry} disabled={inProgress} />
+          <Section title="Bản vẽ" note={inProgress ? "Đã có người nhận việc: thay bản vẽ thì thợ đang cắt sẽ thấy bản mới." : source ? `Đã chép các việc chưa cắt xong của ${source.code}; bản vẽ cũ không chép sang — tải bản vẽ mới lên.` : "Tệp DXF/DWG có ghi chú dạng “Inox 304 dày 2mm, SL:2” sẽ được tự đọc thành việc cắt."}>
+            <UploadZone uploads={files.uploads} onAdd={files.add} onRemove={files.remove} onRetry={files.retry} onView={setViewing} />
             {autoNote && <p className="mt-3 text-sm text-muted-foreground">{autoNote}</p>}
             <div className="mt-3">
               <Suggestions items={found} materials={materials.data ?? []} canManage={canManage} onApply={apply} onCreateMaterial={async (name) => { await createMaterial.mutateAsync(name); }} />
@@ -207,7 +214,7 @@ function Form({ order, source, onReload }: { order?: CuttingOrder; source?: Cutt
           </Section>
 
           <Section title="Việc cắt" note="Mỗi việc là một loại vật liệu và độ dày; số hình là số hình cần cắt. Hai việc cùng chất liệu, độ dày cần ghi chú khác nhau.">
-            <LinesEditor lines={effective} onChange={setLines} materials={materials.data ?? []} issues={issues} locked={locked} showErrors={showErrors} />
+            <LinesEditor lines={effective} onChange={setLines} materials={materials.data ?? []} issues={issues} locked={locked} held={held} showErrors={showErrors} />
           </Section>
 
           {order && <Section title="Lý do sửa"><input className="field min-h-12" value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Không bắt buộc, ví dụ: khách sửa độ dày" maxLength={300} aria-label="Lý do sửa" /></Section>}
@@ -228,6 +235,7 @@ function Form({ order, source, onReload }: { order?: CuttingOrder; source?: Cutt
       <Modal open={confirmEmpty} onClose={() => setConfirmEmpty(false)} title="Phiếu chưa có bản vẽ" description="Phiếu chưa có bản vẽ. Vẫn đăng?">
         <div className="flex justify-end gap-3"><Button variant="ghost" onClick={() => setConfirmEmpty(false)}>Quay lại</Button><Button onClick={() => { setConfirmEmpty(false); submit(true); }}>Vẫn đăng</Button></div>
       </Modal>
+      {viewing && <FileOverlay code={order?.code} file={viewing} onClose={closeViewing} />}
     </div>
   );
 }

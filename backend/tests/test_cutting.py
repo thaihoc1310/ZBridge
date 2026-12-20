@@ -414,29 +414,33 @@ async def test_revise_rules(world) -> None:
     await error(stale, 409, "ORDER_CHANGED")
     current = cleared.json()
 
-    # Claimed lines are frozen; customer and files too.
+    # A claimed line can be edited and stays with its holder, but not removed.
+    # Once anyone has claimed, drawings can still change but the customer cannot.
     await w.c1.post(f"{base}/claim", json={"line_ids": [current["lines"][0]["id"]]})
     current = (await w.eng.get(base)).json()
     body = revise_body(current)
     body["lines"][0]["quantity"] = 9
-    locked = await w.eng.post(f"{base}/revise", json=body)
-    await error(locked, 409, "LINE_LOCKED")
-    assert "Cắt 01" in locked.json()["error"]["message"]
-    await error(
-        await w.eng.post(f"{base}/revise", json=revise_body(current, lines=body["lines"][1:])),
-        409,
-        "LINE_LOCKED",
+    edited = await w.eng.post(f"{base}/revise", json=body)
+    assert edited.status_code == 200, edited.text
+    first = edited.json()["lines"][0]
+    assert first["quantity"] == 9 and first["status"] == "CLAIMED"
+    assert first["claimed_by"]["name"] == "Cắt 01"
+    event = (await w.eng.get(f"{base}/events")).json()[0]
+    assert event["data"]["lines_changed"] == [{"no": 1, "changes": {"quantity": [3, 9]}}]
+    current = edited.json()
+    removed = await w.eng.post(
+        f"{base}/revise", json=revise_body(current, lines=revise_body(current)["lines"][1:])
     )
+    await error(removed, 409, "LINE_LOCKED")
+    assert "Cắt 01" in removed.json()["error"]["message"]
     await error(
         await w.eng.post(f"{base}/revise", json=revise_body(current, customer_id=str(w.ids["c2"]))),
         409,
         "ORDER_IN_PROGRESS",
     )
-    await error(
-        await w.eng.post(f"{base}/revise", json=revise_body(current, file_ids=[])),
-        409,
-        "ORDER_IN_PROGRESS",
-    )
+    no_files = await w.eng.post(f"{base}/revise", json=revise_body(current, file_ids=[]))
+    assert no_files.status_code == 200 and no_files.json()["files"] == []
+    current = no_files.json()
     open_line = revise_body(current, due_at="2026-12-30T09:00:00+07:00")
     open_line["lines"][1]["quantity"] = 8
     assert (await w.eng.post(f"{base}/revise", json=open_line)).status_code == 200
@@ -444,6 +448,9 @@ async def test_revise_rules(world) -> None:
     # Removing every open line would fake a completion: refused, recall instead.
     await w.c1.post(f"{base}/lines/{current['lines'][0]['id']}/complete")
     latest = (await w.eng.get(base)).json()
+    done_edit = revise_body(latest)
+    done_edit["lines"][0]["quantity"] = 4
+    await error(await w.eng.post(f"{base}/revise", json=done_edit), 409, "LINE_LOCKED")
     only_done = revise_body(latest, lines=revise_body(latest)["lines"][:1])
     await error(await w.eng.post(f"{base}/revise", json=only_done), 422, "NO_OPEN_LINE")
     assert (await w.eng.get(base)).json()["status"] == "OPEN"

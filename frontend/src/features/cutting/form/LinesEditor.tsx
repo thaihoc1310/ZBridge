@@ -11,10 +11,10 @@ import { blankLine, type DraftLine, type LineIssue } from "./draft";
 
 type Props = {
   lines: DraftLine[]; onChange: (lines: DraftLine[]) => void; materials: Material[]; issues: Record<string, LineIssue>;
-  locked: Map<string, CuttingLine>; showErrors: boolean;
+  locked: Map<string, CuttingLine>; held: Map<string, CuttingLine>; showErrors: boolean;
 };
 
-export function LinesEditor({ lines, onChange, materials, issues, locked, showErrors }: Props) {
+export function LinesEditor({ lines, onChange, materials, issues, locked, held, showErrors }: Props) {
   const { can } = usePermissions();
   const create = useCreateMaterial();
   const toOption = (material: Material) => ({ value: material.id, label: material.name, leading: <MaterialDot name={material.name} /> });
@@ -31,6 +31,7 @@ export function LinesEditor({ lines, onChange, materials, issues, locked, showEr
     <div className="space-y-3">
       {lines.map((line, index) => {
         const lock = locked.get(line.key);
+        const holder = held.get(line.key)?.claimed_by?.name;
         const issue = showErrors ? issues[line.key] ?? {} : {};
         return (
           <div key={line.key} className={cn("rounded-xl border bg-card p-3.5", lock ? "border-border bg-muted/40" : "border-border")}>
@@ -73,14 +74,15 @@ export function LinesEditor({ lines, onChange, materials, issues, locked, showEr
                   <input id={`n-${line.key}`} className="field min-h-12" value={line.note} placeholder="Ghi chú (không bắt buộc)" onChange={(event) => patch(line.key, { note: event.target.value })} />
                 )}
               </div>
-              {lock ? (
-                <span title="Việc đã có người nhận, không sửa được" className="flex h-12 w-11 items-center justify-center text-muted-foreground"><Lock className="h-4 w-4" /></span>
+              {lock || holder ? (
+                <span title={lock ? "Việc đã cắt xong, không sửa được" : "Đang có người cắt: gỡ người nhận trước nếu muốn xóa"} className="flex h-12 w-11 items-center justify-center text-muted-foreground"><Lock className="h-4 w-4" /></span>
               ) : (
                 <Button variant="ghost" className="h-12 w-11 p-0 text-muted-foreground hover:text-danger-fg" aria-label={`Xóa việc ${index + 1}`} disabled={lines.length === 1}
                   onClick={() => onChange(lines.filter((item) => item.key !== line.key))}><Trash2 className="h-4 w-4" /></Button>
               )}
             </div>
-            {lock && <p className="mt-2 flex items-center gap-1.5 text-sm text-muted-foreground"><Lock className="h-3.5 w-3.5" />{lock.status === "DONE" ? "Đã cắt xong" : `${lock.claimed_by?.name ?? "Có người"} đang cắt`} — không sửa được việc này.</p>}
+            {lock && <p className="mt-2 flex items-center gap-1.5 text-sm text-muted-foreground"><Lock className="h-3.5 w-3.5" />Đã cắt xong, không sửa được việc này.</p>}
+            {holder && <p className="mt-2 text-sm text-warning-fg">{holder} đang cắt việc này. Sửa thì thợ vẫn giữ việc và thấy số mới.</p>}
             {issue.duplicate && <p className="mt-2 text-sm font-medium text-danger-fg">{issue.duplicate}</p>}
           </div>
         );

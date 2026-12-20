@@ -576,7 +576,10 @@ async def create_order(
 
 def _locked(line: CuttingLine) -> AppError:
     if line.status == CLAIMED:
-        message = f"Việc {line.no} đang được {line.claimed_by_name} cắt, không sửa được."
+        message = (
+            f"Việc {line.no} đang được {line.claimed_by_name} cắt, không xóa được. "
+            "Gỡ người nhận trước nếu muốn xóa."
+        )
     else:
         message = f"Việc {line.no} đã xong, không sửa được."
     return AppError("LINE_LOCKED", message, 409)
@@ -615,9 +618,10 @@ async def revise_order(
     for line in removed:
         if line.status != OPEN:
             raise _locked(line)
+    # A claimed line may be edited (the holder keeps it and sees the new spec); a done one may not.
     for line_id, item in kept.items():
         line = by_id[line_id]
-        if line.status != OPEN and not _unchanged(line, item):
+        if line.status == DONE and not _unchanged(line, item):
             raise _locked(line)
     if all(item.id is not None and by_id[item.id].status == DONE for item in body.lines):
         raise AppError(
@@ -647,11 +651,11 @@ async def revise_order(
     customer_name = await _customer(db, body.customer_id) if customer_changed else None
     desired_files = list(dict.fromkeys(body.file_ids))
     attached = {file.id: file for file in order.files}
-    files_changed = set(desired_files) != set(attached)
-    if (customer_changed or files_changed) and any(line.status != OPEN for line in order.lines):
+    # Drawings may change while cutting (holders see the new set); the customer may not.
+    if customer_changed and any(line.status != OPEN for line in order.lines):
         raise AppError(
             "ORDER_IN_PROGRESS",
-            "Đã có người nhận việc. Muốn đổi bản vẽ hãy thu hồi phiếu và tạo phiếu mới.",
+            "Đã có người nhận việc. Muốn đổi khách hãy thu hồi phiếu và tạo phiếu mới.",
             409,
         )
     added_files = await _staged_files(db, user, [i for i in desired_files if i not in attached])
@@ -668,7 +672,7 @@ async def revise_order(
     changed, added = [], []
     for line_id, item in kept.items():
         line = by_id[line_id]
-        if line.status != OPEN:
+        if line.status == DONE:
             continue
         diff: dict[str, list] = {}
         if line.material_id != item.material_id:

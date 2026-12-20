@@ -1,4 +1,4 @@
-import { CircleAlert, File as FileIcon, RotateCw, UploadCloud, X } from "lucide-react";
+import { CircleAlert, Eye, File as FileIcon, RotateCw, UploadCloud, X } from "lucide-react";
 import { useCallback, useRef, useState } from "react";
 import { cn } from "../../../lib/cn";
 import { errorText, uploadCuttingFile } from "../api";
@@ -35,8 +35,8 @@ export function useUploads(initial: CuttingFile[], onAdded: (key: string, file: 
   return { uploads, add, remove, retry, uploading: uploads.some((item) => item.status === "uploading"), failed: uploads.some((item) => item.status === "error") };
 }
 
-export function UploadZone({ uploads, onAdd, onRemove, onRetry, disabled }: {
-  uploads: Upload[]; onAdd: (files: File[]) => void; onRemove: (key: string) => void; onRetry: (key: string) => void; disabled?: boolean;
+export function UploadZone({ uploads, onAdd, onRemove, onRetry, onView, disabled }: {
+  uploads: Upload[]; onAdd: (files: File[]) => void; onRemove: (key: string) => void; onRetry: (key: string) => void; onView?: (file: CuttingFile) => void; disabled?: boolean;
 }) {
   const [over, setOver] = useState(false);
   const input = useRef<HTMLInputElement>(null);
@@ -65,6 +65,7 @@ export function UploadZone({ uploads, onAdd, onRemove, onRetry, disabled }: {
                   {item.status === "error" ? <><CircleAlert className="mr-1 inline h-3.5 w-3.5" />{item.error}</> : item.status === "uploading" ? `Đang tải lên ${Math.round(item.progress * 100)}%` : formatBytes(item.size)}
                 </p>
               </div>
+              {onView && item.remote && item.remote.kind !== "other" && <button type="button" onClick={() => onView(item.remote!)} className="flex min-h-11 items-center gap-1.5 rounded-xl border border-border px-3 text-sm font-semibold hover:border-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"><Eye className="h-4 w-4" />Xem</button>}
               {item.status === "error" && item.file && item.file.size <= MAX_BYTES && <button type="button" onClick={() => onRetry(item.key)} className="flex min-h-11 items-center gap-1.5 rounded-xl px-3 text-sm font-semibold text-accent hover:bg-muted"><RotateCw className="h-4 w-4" />Thử lại</button>}
               {!disabled && <button type="button" onClick={() => onRemove(item.key)} aria-label={`Bỏ ${item.name}`} className="flex h-11 w-11 items-center justify-center rounded-xl text-muted-foreground hover:bg-muted hover:text-danger-fg"><X className="h-4 w-4" /></button>}
             </div>

@@ -35,7 +35,7 @@ function BlobView({ file }: { file: CuttingFile }) {
     : <img src={url} alt={file.name} className="h-full w-full object-contain" />;
 }
 
-function Overlay({ code, file, onClose }: { code: string; file: CuttingFile; onClose: () => void }) {
+export function FileOverlay({ code, file, onClose }: { code?: string; file: CuttingFile; onClose: () => void }) {
   const closeBtn = useRef<HTMLButtonElement>(null);
   const stops = useStopRequests(usePermissions().can(PERMISSIONS.cuttingWork)).data?.length ?? 0;
   const stopsAtOpen = useRef(stops);
@@ -55,7 +55,7 @@ function Overlay({ code, file, onClose }: { code: string; file: CuttingFile; onC
   return createPortal(
     <div className="fixed inset-0 z-[60] flex flex-col bg-slate-950" role="dialog" aria-modal="true" aria-label={file.name}>
       <div className="flex min-h-14 items-center gap-3 border-b border-white/10 px-4 text-white">
-        <span className="font-mono text-sm text-white/70">{code}</span>
+        {code && <span className="font-mono text-sm text-white/70">{code}</span>}
         <span className="min-w-0 flex-1 truncate font-semibold">{file.name}</span>
         <a href={downloadUrl(file.id)} className="inline-flex h-11 items-center gap-2 rounded-xl px-3 text-sm font-semibold hover:bg-white/10"><Download className="h-4 w-4" />Tải về</a>
         <button ref={closeBtn} type="button" onClick={onClose} className="inline-flex h-11 items-center gap-2 rounded-xl border border-white/15 px-3 text-sm font-semibold hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"><Minimize2 className="h-4 w-4" />Thu nhỏ</button>
@@ -120,7 +120,7 @@ export function FilesPanel({ code, files }: { code: string; files: CuttingFile[]
           </button>
         </div>
       ) : null}
-      {overlay && <Overlay code={code} file={overlay} onClose={closeOverlay} />}
+      {overlay && <FileOverlay code={code} file={overlay} onClose={closeOverlay} />}
     </section>
   );
 }
