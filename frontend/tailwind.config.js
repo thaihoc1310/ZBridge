@@ -51,14 +51,15 @@ export default {
         },
       },
       fontFamily: {
-        sans: ["Inter", "system-ui", "sans-serif"],
-        display: ["Calistoga", "Georgia", "serif"],
-        mono: ["JetBrains Mono", "monospace"],
+        sans: ["Fira Sans", "system-ui", "sans-serif"],
+        // Headings use the text face (semibold) instead of a decorative serif.
+        display: ["Fira Sans", "system-ui", "sans-serif"],
+        mono: ["Fira Code", "monospace"],
       },
       boxShadow: {
         card: "var(--shadow-card)",
         "card-hover": "var(--shadow-card-hover)",
-        accent: "0 8px 24px color-mix(in srgb, rgb(var(--accent)) 28%, transparent)",
+        accent: "0 1px 2px rgba(15, 23, 42, 0.08)",
       },
       keyframes: {
         pulseSoft: { "0%,100%": { opacity: "1", transform: "scale(1)" }, "50%": { opacity: ".65", transform: "scale(1.25)" } },

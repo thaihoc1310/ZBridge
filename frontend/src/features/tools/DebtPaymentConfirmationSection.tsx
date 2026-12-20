@@ -139,7 +139,7 @@ export function DebtPaymentConfirmationSection() {
           <section>
             <div className="flex items-start justify-between gap-4">
               <div>
-                <h3 className="font-display text-xl">Người được theo dõi</h3>
+                <h3 className="text-base font-semibold">Người được theo dõi</h3>
                 <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
                   Chỉ tin nhắn của những người này mới được xét. AI kiểm tra tin có phải
                   câu khẳng định đã thanh toán không (câu hỏi như "đã thanh toán chưa?"
@@ -169,7 +169,7 @@ export function DebtPaymentConfirmationSection() {
           <section className="border-t border-border pt-6">
             <div className="flex items-start justify-between gap-4">
               <div>
-                <h3 className="font-display text-xl">Người được tag cập nhật công nợ</h3>
+                <h3 className="text-base font-semibold">Người được tag cập nhật công nợ</h3>
                 <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
                   Khi AI xác nhận, bot tag những người này kèm link trang khách hàng trên
                   ZBridge, rồi gửi link công nợ. Khách chưa có file công nợ thì không
@@ -198,7 +198,7 @@ export function DebtPaymentConfirmationSection() {
           </section>
         </div>
         <section className="border-t border-border pt-6 lg:border-l lg:border-t-0 lg:pl-8 lg:pt-0">
-          <h3 className="font-display text-xl">Câu xác nhận thanh toán</h3>
+          <h3 className="text-base font-semibold">Câu xác nhận thanh toán</h3>
           <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
             Mỗi dòng một câu. Hệ thống tìm câu này bên trong tin nhắn, không phân
             biệt chữ hoa/thường, dấu câu hoặc khoảng trắng; dấu tiếng Việt vẫn được
@@ -265,7 +265,7 @@ function SelectedMembers({
 
 function Avatar({ member }: { member: GroupMember }) {
   return (
-    <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-accent-soft text-xs font-bold text-accent">
+    <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-accent-soft text-xs font-semibold text-accent">
       {member.avatar_url ? (
         <img
           src={member.avatar_url}

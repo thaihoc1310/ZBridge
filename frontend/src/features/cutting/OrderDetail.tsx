@@ -1,4 +1,4 @@
-import { ArrowLeft, CheckCircle2, ClipboardX, CopyPlus, Pencil, Undo2, Ban, SearchX } from "lucide-react";
+import { CheckCircle2, ClipboardX, CopyPlus, Pencil, Undo2, Ban, SearchX } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Button } from "../../components/ui/Button";
@@ -25,12 +25,12 @@ export function OrderDetail({ id, seed, material, thickness, offline, onBack }: 
   if (!order) {
     return query.isError
       ? <EmptyState icon={SearchX} title="Không tìm thấy phiếu cắt này"><Button variant="secondary" onClick={onBack}>Về danh sách</Button></EmptyState>
-      : <div className="space-y-4 p-1"><div className="h-28 animate-pulse rounded-2xl bg-muted" /><div className="h-40 animate-pulse rounded-2xl bg-muted" /></div>;
+      : <div className="space-y-4 p-1"><div className="h-28 animate-pulse rounded-xl bg-muted" /><div className="h-40 animate-pulse rounded-xl bg-muted" /></div>;
   }
-  return <Detail key={order.id} order={order} material={material} thickness={thickness} offline={offline} onBack={onBack} />;
+  return <Detail key={order.id} order={order} material={material} thickness={thickness} offline={offline} />;
 }
 
-function Detail({ order, material, thickness, offline, onBack }: { order: CuttingOrder; material: string; thickness: string; offline: boolean; onBack: () => void }) {
+function Detail({ order, material, thickness, offline }: { order: CuttingOrder; material: string; thickness: string; offline: boolean }) {
   const { can } = usePermissions();
   const canWork = can(PERMISSIONS.cuttingWork);
   const canWrite = can(PERMISSIONS.cuttingWrite);
@@ -60,63 +60,61 @@ function Detail({ order, material, thickness, offline, onBack }: { order: Cuttin
   const confirmed = (path: string, body?: unknown) => run(path, body, close);
 
   return (
-    <div className="grid gap-4 min-[1700px]:grid-cols-2 min-[1700px]:items-start">
-      <div className="min-w-0 space-y-4">
-        <button type="button" onClick={onBack} className="inline-flex min-h-11 items-center gap-2 rounded-xl pr-3 text-sm font-semibold text-muted-foreground hover:text-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent xl:hidden">
-          <ArrowLeft className="h-4 w-4" />Danh sách
-        </button>
-
-        <header className="card p-5">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <span className="font-mono text-base font-semibold text-accent">{order.code}</span>
-            <OrderStatusPill status={order.status} />
-            <DuePill order={order} />
-            <div className="ml-auto flex gap-2">
-              {canWrite && live && <Link to={`/cutting/orders/${order.id}/edit`} className={linkButton.secondary}><Pencil className="h-4 w-4" />Sửa</Link>}
-              {canWrite && live && <Button variant="secondary" className="text-danger-fg" disabled={offline} onClick={() => setConfirm({ kind: "recall" })}><Ban className="h-4 w-4" />Thu hồi</Button>}
-              {canWrite && order.status === "RECALLED" && <Link to={`/cutting/new?from=${order.id}`} className={linkButton.secondary}><CopyPlus className="h-4 w-4" />Tạo lại</Link>}
-            </div>
+    // Wide screens: header on top, việc (+ history) left, the drawing right and kept in view while scrolling.
+    <div className="flex flex-col gap-4">
+      <header className="card p-4 sm:px-5">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <span className="font-mono text-base font-semibold text-accent">{order.code}</span>
+          <OrderStatusPill status={order.status} />
+          <DuePill order={order} />
+          <div className="ml-auto flex gap-2">
+            {canWrite && live && <Link to={`/cutting/orders/${order.id}/edit`} className={linkButton.secondary}><Pencil className="h-4 w-4" />Sửa</Link>}
+            {canWrite && live && <Button variant="secondary" className="text-danger-fg" disabled={offline} onClick={() => setConfirm({ kind: "recall" })}><Ban className="h-4 w-4" />Thu hồi</Button>}
+            {canWrite && order.status === "RECALLED" && <Link to={`/cutting/new?from=${order.id}`} className={linkButton.secondary}><CopyPlus className="h-4 w-4" />Tạo lại</Link>}
           </div>
-          <h2 className="mt-2 text-3xl font-semibold leading-tight">{order.customer.name}</h2>
-          <p className="mt-1.5 text-sm text-muted-foreground">
-            {order.created_by.name} lập · {formatDate(order.created_at)}
-            {order.due_at && <> · hạn {formatDate(order.due_at)}</>}
-          </p>
-          <div className="mt-3 flex items-center gap-3">
-            <ProgressBar done={order.progress.lines_done} total={order.progress.lines_total} className="h-2 flex-1" />
-            <span className="text-sm font-medium tabular-nums">{order.progress.lines_done}/{order.progress.lines_total} việc · {order.progress.qty_done}/{order.progress.qty_total} hình</span>
+        </div>
+        <h2 className="mt-1.5 text-xl font-semibold leading-tight sm:text-2xl">{order.customer.name}</h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          {order.created_by.name} lập · {formatDate(order.created_at)}
+          {order.due_at && <> · hạn {formatDate(order.due_at)}</>}
+        </p>
+        <div className="mt-3 flex max-w-2xl items-center gap-3">
+          <ProgressBar done={order.progress.lines_done} total={order.progress.lines_total} className="h-2 flex-1" />
+          <span className="text-sm font-medium tabular-nums">{order.progress.lines_done}/{order.progress.lines_total} việc · {order.progress.qty_done}/{order.progress.qty_total} hình</span>
+        </div>
+        {order.status === "RECALLED" && (
+          <div className="mt-4 flex gap-3 rounded-xl border border-danger-border bg-danger-bg p-3.5 text-sm text-danger-fg">
+            <ClipboardX className="mt-0.5 h-5 w-5 shrink-0" />
+            <p><b>Phiếu đã bị thu hồi{order.recalled_by ? ` bởi ${order.recalled_by.name}` : ""}{order.recalled_at && `, ${formatDate(order.recalled_at)}`}.</b>{order.recall_reason && <> Lý do: {order.recall_reason}</>}</p>
           </div>
-          {order.status === "RECALLED" && (
-            <div className="mt-4 flex gap-3 rounded-xl border border-danger-border bg-danger-bg p-3.5 text-sm text-danger-fg">
-              <ClipboardX className="mt-0.5 h-5 w-5 shrink-0" />
-              <p><b>Phiếu đã bị thu hồi{order.recalled_by ? ` bởi ${order.recalled_by.name}` : ""}{order.recalled_at && `, ${formatDate(order.recalled_at)}`}.</b>{order.recall_reason && <> Lý do: {order.recall_reason}</>}</p>
-            </div>
-          )}
-          {order.status === "DONE" && (
-            <div className="mt-4 flex gap-3 rounded-xl border border-success-border bg-success-bg p-3.5 text-sm text-success-fg">
-              <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" /><p><b>Đã cắt xong toàn bộ.</b> Hoàn tất lúc {formatDate(order.completed_at)}.</p>
-            </div>
-          )}
-        </header>
+        )}
+        {order.status === "DONE" && (
+          <div className="mt-4 flex gap-3 rounded-xl border border-success-border bg-success-bg p-3.5 text-sm text-success-fg">
+            <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" /><p><b>Đã cắt xong toàn bộ.</b> Hoàn tất lúc {formatDate(order.completed_at)}.</p>
+          </div>
+        )}
+      </header>
 
-        <section aria-label="Các việc cắt" className="space-y-3">
-          {live && canWork && openLines.length >= 2 && (
-            <Button variant="secondary" className="min-h-12 w-full justify-center sm:w-auto" disabled={busy} onClick={() => setConfirm({ kind: "claim-all" })}>Nhận tất cả {openLines.length} việc chưa ai nhận</Button>
-          )}
-          <ul className="space-y-3">
-            {order.lines.map((line) => (
-              <LineRow key={line.id} line={line} orderStatus={order.status} canWork={canWork} canWrite={canWrite} blocked={busy}
-                pending={pendingPath.includes(line.id)} match={filtering && matches(line)} dim={filtering && !matches(line)} handlers={handlers} />
-            ))}
-          </ul>
-        </section>
-      </div>
-
-      <div className="min-w-0 space-y-4">
-        {order.status === "RECALLED" && !canWrite
-          ? <p className="card p-5 text-sm text-muted-foreground">Phiếu đã thu hồi nên bản vẽ không còn xem được.</p>
-          : <FilesPanel code={order.code} files={order.files} />}
-        <History orderId={order.id} />
+      <div className="grid gap-4 xl:grid-cols-2 xl:items-start 2xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+        <div className="min-w-0 space-y-4">
+          <section aria-label="Các việc cắt" className="space-y-3">
+            {live && canWork && openLines.length >= 2 && (
+              <Button variant="secondary" className="min-h-12 w-full justify-center sm:w-auto" disabled={busy} onClick={() => setConfirm({ kind: "claim-all" })}>Nhận tất cả {openLines.length} việc chưa ai nhận</Button>
+            )}
+            <ul className="space-y-3">
+              {order.lines.map((line) => (
+                <LineRow key={line.id} line={line} orderStatus={order.status} canWork={canWork} canWrite={canWrite} blocked={busy}
+                  pending={pendingPath.includes(line.id)} match={filtering && matches(line)} dim={filtering && !matches(line)} handlers={handlers} />
+              ))}
+            </ul>
+          </section>
+          <History orderId={order.id} />
+        </div>
+        <div className="min-w-0 xl:sticky xl:top-20">
+          {order.status === "RECALLED" && !canWrite
+            ? <p className="card p-5 text-sm text-muted-foreground">Phiếu đã thu hồi nên bản vẽ không còn xem được.</p>
+            : <FilesPanel code={order.code} files={order.files} />}
+        </div>
       </div>
 
       <Modal open={confirm?.kind === "release"} onClose={close} title={confirm?.kind === "release" ? `Trả việc ${confirm.line.no}?` : ""} description="Chỉ trả khi chưa cắt hình nào.">

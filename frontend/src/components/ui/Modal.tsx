@@ -13,11 +13,8 @@ type Props = {
   className?: string;
 };
 
-// Fade the tint and blur, never opacity: Chrome drops one frame of the whole
-// modal when an opacity animation ends on a backdrop-filter layer.
-// Values are the old bg-slate-950/55 backdrop-blur-sm.
-const BACKDROP_HIDDEN = { backgroundColor: "rgba(2, 6, 23, 0)", backdropFilter: "blur(0px)" };
-const BACKDROP_SHOWN = { backgroundColor: "rgba(2, 6, 23, 0.55)", backdropFilter: "blur(4px)" };
+const BACKDROP_HIDDEN = { backgroundColor: "rgba(2, 6, 23, 0)" };
+const BACKDROP_SHOWN = { backgroundColor: "rgba(2, 6, 23, 0.55)" };
 
 export function Modal({ open, onClose, title, description, children, className }: Props) {
   return (
@@ -30,13 +27,13 @@ export function Modal({ open, onClose, title, description, children, className }
         >
           <motion.section
             role="dialog" aria-modal="true" aria-label={title}
-            initial={{ opacity: 0, y: 24, scale: .98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 16, scale: .98 }}
-            transition={{ duration: .22 }}
-            className={cn("app-scrollbar max-h-[90vh] w-full max-w-xl overflow-auto rounded-2xl border border-border bg-card p-6 shadow-2xl sm:p-8", className)}
+            initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 8 }}
+            transition={{ duration: .18 }}
+            className={cn("app-scrollbar max-h-[90vh] w-full max-w-xl overflow-auto rounded-xl border border-border bg-card p-6 shadow-lg sm:p-8", className)}
           >
             <div className="mb-6 flex items-start justify-between gap-6">
               <div>
-                {title && <h2 className="font-display text-2xl text-foreground">{title}</h2>}
+                {title && <h2 className="text-lg font-semibold text-foreground">{title}</h2>}
                 {description && <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{description}</p>}
               </div>
               <Button variant="ghost" className="-mr-2 -mt-2 h-11 w-11 shrink-0 p-0" onClick={onClose} aria-label="Đóng">

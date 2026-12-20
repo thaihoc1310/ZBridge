@@ -96,10 +96,10 @@ export function CadViewer({ file, onClose, className, fullscreen }: { file: Cutt
       return { ...layer, on: !layer.on };
     }));
   };
-  const tool = "inline-flex h-11 min-w-11 items-center justify-center gap-2 rounded-xl border border-white/15 bg-black/45 px-3 text-sm font-semibold text-white backdrop-blur transition hover:bg-black/65 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent";
+  const tool = "inline-flex h-11 min-w-11 items-center justify-center gap-2 rounded-xl border border-white/15 bg-black/45 px-3 text-sm font-semibold text-white transition hover:bg-black/65 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
 
   return (
-    <div className={cn("relative overflow-hidden rounded-2xl border border-border bg-[#0b1220]", className)}>
+    <div className={cn("relative overflow-hidden rounded-xl border border-border bg-[#0b1220]", className)}>
       <div ref={box} className={cn("absolute inset-0", dark ? "bg-[#0b1220]" : "bg-slate-50")} />
       {state === "ready" && (
         <div className="absolute right-3 top-3 z-10 flex gap-2">
@@ -111,7 +111,7 @@ export function CadViewer({ file, onClose, className, fullscreen }: { file: Cutt
         </div>
       )}
       {layersOpen && state === "ready" && (
-        <ul className="app-scrollbar absolute right-3 top-16 z-10 max-h-[60%] w-60 space-y-0.5 overflow-auto rounded-2xl border border-white/15 bg-black/70 p-2 text-sm text-white backdrop-blur">
+        <ul className="app-scrollbar absolute right-3 top-16 z-10 max-h-[60%] w-60 space-y-0.5 overflow-auto rounded-xl border border-white/15 bg-black/70 p-2 text-sm text-white">
           {layers.map((layer) => (
             <li key={layer.name}>
               <label className="flex min-h-10 cursor-pointer items-center gap-3 rounded-lg px-2 hover:bg-white/10">

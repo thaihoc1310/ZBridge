@@ -7,10 +7,10 @@ import type { StopRequest } from "./types";
 function Banner({ request }: { request: StopRequest }) {
   const acknowledge = useOrderAction(request.order_id);
   return (
-    <div role="alert" className="flex flex-col gap-3 rounded-2xl border-2 border-red-600 bg-danger-bg p-4 text-danger-fg sm:flex-row sm:items-center">
+    <div role="alert" className="flex flex-col gap-3 rounded-xl border-2 border-red-600 bg-danger-bg p-4 text-danger-fg sm:flex-row sm:items-center">
       <OctagonAlert className="hidden h-8 w-8 shrink-0 sm:block" />
       <div className="min-w-0 flex-1 text-[15px] leading-relaxed">
-        <p className="font-bold">
+        <p className="font-semibold">
           <span className="font-mono">{request.code}</span> · {request.customer_name} đã bị thu hồi — dừng cắt:
         </p>
         <ul className="mt-0.5 font-semibold">

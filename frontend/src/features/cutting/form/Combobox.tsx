@@ -56,7 +56,7 @@ export function Combobox({ options, value, onChange, placeholder, onCreate, inva
         <ChevronsUpDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
       </div>
       {open && (
-        <ul id={listId} role="listbox" className="app-scrollbar absolute z-30 mt-1.5 max-h-64 w-full min-w-48 overflow-auto rounded-xl border border-border bg-popover p-1 shadow-2xl">
+        <ul id={listId} role="listbox" className="app-scrollbar absolute z-30 mt-1.5 max-h-64 w-full min-w-48 overflow-auto rounded-xl border border-border bg-popover p-1 shadow-lg">
           {shown.map((option, index) => (
             <li key={option.value} role="option" aria-selected={option.value === value}
               onMouseDown={(event) => { event.preventDefault(); pick(index); }} onMouseEnter={() => setActive(index)}

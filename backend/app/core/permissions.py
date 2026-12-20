@@ -65,7 +65,7 @@ CATEGORY_CUSTOMER = "Khách hàng"
 CATEGORY_MESSAGE = "Tin nhắn"
 CATEGORY_MENTION = "Tag tên tự động"
 CATEGORY_DEBT = "Nhắc công nợ"
-CATEGORY_CUTTING = "Việc cắt"
+CATEGORY_CUTTING = "Phiếu cắt"
 CATEGORY_ACTIVITY = "Nhật ký"
 CATEGORY_ADMIN = "Người dùng & phân quyền"
 

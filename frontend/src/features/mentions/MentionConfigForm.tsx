@@ -189,7 +189,7 @@ function TargetPicker({
               </div>
 
               {pickerOpen && (
-                <div className="app-scrollbar absolute z-20 mt-2 max-h-64 w-full overflow-auto rounded-xl border border-border bg-card p-1.5 shadow-xl">
+                <div className="app-scrollbar absolute z-20 mt-2 max-h-64 w-full overflow-auto rounded-xl border border-border bg-card p-1.5 shadow-lg">
                   {loading && (
                     <div className="p-6 text-center text-sm text-muted-foreground">
                       Đang lấy danh sách thành viên từ Zalo...
@@ -219,7 +219,7 @@ function TargetPicker({
                         <span className="block truncate text-sm font-medium">
                           {member.display_name}
                         </span>
-                        <span className="block truncate font-mono text-[10px] text-muted-foreground">
+                        <span className="block truncate font-mono text-xs text-muted-foreground">
                           {member.user_id}
                         </span>
                       </span>
@@ -237,7 +237,7 @@ function TargetPicker({
 function Avatar({ member, small = false }: { member: GroupMember; small?: boolean }) {
   return (
     <span
-      className={`flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-gradient-to-br from-accent-soft to-accent/20 font-semibold text-accent ${small ? "h-5 w-5 text-[8px]" : "h-9 w-9 text-xs"}`}
+      className={`flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-accent-soft font-semibold text-accent ${small ? "h-5 w-5 text-[8px]" : "h-9 w-9 text-xs"}`}
     >
       {member.avatar_url ? (
         <img src={member.avatar_url} alt="" className="h-full w-full object-cover" />

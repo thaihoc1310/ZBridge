@@ -229,7 +229,7 @@ export function BulkDebtReminderSection() {
                   <span className="mt-1 block text-xs text-muted-foreground">
                     {`Hiện tại: ngày ${row.current_day_of_month}, ${row.current_repeat_enabled ? `mỗi ${row.current_repeat_interval_days} ngày` : "không lặp"}, lúc ${row.current_send_time}`}
                   </span>
-                  <span className="mt-1 flex flex-wrap gap-2 text-[11px]">
+                  <span className="mt-1 flex flex-wrap gap-2 text-xs">
                     <em
                       className={
                         row.has_debt ? "text-warning-fg" : "text-success-fg"
@@ -276,7 +276,7 @@ export function BulkDebtReminderSection() {
       {step === "done" && result && (
         <div className="py-6 text-center">
           <CheckCircle2 className="mx-auto h-12 w-12 text-success-fg" />
-          <h3 className="mt-4 font-display text-2xl">Đã áp lịch nhắc</h3>
+          <h3 className="mt-4 text-base font-semibold">Đã áp lịch nhắc</h3>
           <p className="mt-2 text-sm text-muted-foreground">
             Cập nhật {result.updated} · giữ nguyên {result.unchanged} · hủy{" "}
             {result.cancelled_runs} lượt lịch cũ

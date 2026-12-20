@@ -25,7 +25,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         <AnimatePresence>
           {items.map((item) => (
             <motion.div key={item.id} layout initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }}
-              className="pointer-events-auto flex max-w-xl items-center gap-3 rounded-2xl bg-inverse px-4 py-3 text-sm font-medium text-inverse-fg shadow-2xl ring-1 ring-white/10">
+              className="pointer-events-auto flex max-w-xl items-center gap-3 rounded-xl bg-inverse px-4 py-3 text-sm font-medium text-inverse-fg shadow-lg ring-1 ring-white/10">
               {item.tone === "ok" ? <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-400" /> : <TriangleAlert className="h-5 w-5 shrink-0 text-amber-400" />}
               <span>{item.text}</span>
               {item.action && (

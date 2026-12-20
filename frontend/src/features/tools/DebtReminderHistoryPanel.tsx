@@ -241,7 +241,7 @@ export function DebtReminderHistoryPanel() {
                               </strong>
                             </div>
                             <span
-                              className={`mt-2 inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold ${tones[step.status]}`}
+                              className={`mt-2 inline-block rounded-full px-2 py-0.5 text-xs font-semibold ${tones[step.status]}`}
                             >
                               {labels[step.status]}
                             </span>

@@ -46,11 +46,11 @@ export function UploadZone({ uploads, onAdd, onRemove, onRetry, disabled }: {
         <div
           onDragOver={(event) => { event.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
           onDrop={(event) => { event.preventDefault(); setOver(false); onAdd([...event.dataTransfer.files]); }}
-          className={cn("flex flex-col items-center gap-2 rounded-2xl border-2 border-dashed px-4 py-7 text-center transition", over ? "border-accent bg-accent-soft" : "border-border bg-muted/30")}
+          className={cn("flex flex-col items-center gap-2 rounded-xl border-2 border-dashed px-4 py-7 text-center transition", over ? "border-accent bg-accent-soft" : "border-border bg-muted/30")}
         >
           <UploadCloud className="h-8 w-8 text-accent" />
           <p className="text-sm font-medium">Kéo thả bản vẽ vào đây (DXF, DWG, PDF, ảnh…)</p>
-          <button type="button" onClick={() => input.current?.click()} className="min-h-11 rounded-xl border border-border bg-card px-5 text-sm font-semibold hover:border-accent/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent">Chọn tệp</button>
+          <button type="button" onClick={() => input.current?.click()} className="min-h-11 rounded-xl border border-border bg-card px-5 text-sm font-semibold hover:border-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">Chọn tệp</button>
           <input ref={input} type="file" multiple hidden onChange={(event) => { onAdd([...(event.target.files ?? [])]); event.target.value = ""; }} />
         </div>
       )}

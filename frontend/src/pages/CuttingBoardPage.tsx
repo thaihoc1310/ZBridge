@@ -1,6 +1,7 @@
 import { ChevronLeft, ChevronRight, ClipboardList, Plus, Search, SearchX, Wifi, WifiOff, Layers, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
+import { PageHeader } from "../components/PageHeader";
 import { Button } from "../components/ui/Button";
 import { cn } from "../lib/cn";
 import { PERMISSIONS } from "../lib/permissions";
@@ -10,20 +11,20 @@ import { EmptyState, linkButton, MaterialDot, NowProvider } from "../features/cu
 import { formatClock, formatMm } from "../features/cutting/format";
 import { MaterialsModal } from "../features/cutting/MaterialsModal";
 import { OrderCard } from "../features/cutting/OrderCard";
-import { OrderDetail } from "../features/cutting/OrderDetail";
 import { StopBanners } from "../features/cutting/StopBanners";
 import { ToastProvider } from "../features/cutting/Toast";
-import type { Tab } from "../features/cutting/types";
+import type { CuttingOrder, Tab } from "../features/cutting/types";
 
 const PAGE_SIZE = 24;
 const TABS: { id: Tab; label: string }[] = [
   { id: "open", label: "Đang mở" }, { id: "mine", label: "Việc của tôi" }, { id: "done", label: "Đã xong" }, { id: "recalled", label: "Thu hồi" },
 ];
+const mineCount = (order: CuttingOrder) => (order.status === "RECALLED" ? 0 : order.lines.filter((line) => line.mine && line.status === "CLAIMED").length);
 
 function Chip({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
     <button type="button" onClick={onClick} aria-pressed={active}
-      className={cn("inline-flex min-h-10 shrink-0 items-center gap-2 rounded-full border px-3.5 text-sm font-semibold tabular-nums transition focus:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+      className={cn("inline-flex min-h-10 shrink-0 items-center gap-2 rounded-full border px-3.5 text-sm font-semibold tabular-nums transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
         active ? "border-accent bg-accent text-white" : "border-border bg-card text-foreground hover:border-accent/40")}>
       {children}
     </button>
@@ -59,12 +60,10 @@ function Board() {
   const canWork = can(PERMISSIONS.cuttingWork);
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
-  const location = useLocation();
   const paramsRef = useRef(params);
   paramsRef.current = params; // debounce timers must patch the latest URL, not the one they were created under
   const [materialsOpen, setMaterialsOpen] = useState(false);
   const get = (key: string) => params.get(key) ?? "";
-  const selected = get("order");
   const tab = (TABS.find((item) => item.id === get("tab"))?.id ?? "open") as Tab;
   const material = get("material");
   const thickness = get("thickness");
@@ -72,11 +71,11 @@ function Board() {
   const page = Math.max(1, Number(get("page")) || 1);
   const storageKey = `zbridge.cutting.filter.${user.id}`;
 
-  const patch = (changes: Record<string, string | null>, push = false) => {
+  const patch = (changes: Record<string, string | null>) => {
     const next = new URLSearchParams(paramsRef.current);
     Object.entries(changes).forEach(([key, value]) => (value ? next.set(key, value) : next.delete(key)));
-    if (!("page" in changes) && !("order" in changes)) next.delete("page");
-    setParams(next, { replace: !push, state: push && changes.order ? { fromList: true } : undefined });
+    if (!("page" in changes)) next.delete("page");
+    setParams(next, { replace: true });
   };
 
   // Remembered filter applies only when the URL says nothing about it.
@@ -104,14 +103,6 @@ function Board() {
   const data = orders.data;
   const offline = orders.isError && isOffline(orders.error);
   const filtered = Boolean(material || thickness || customer || get("q"));
-  const seed = data?.items.find((item) => item.id === selected);
-
-  // Phones show queue or detail, never both: keep the queue scroll position across a visit to the detail.
-  const scroller = useRef<HTMLDivElement>(null);
-  const savedScroll = useRef(0);
-  useLayoutEffect(() => {
-    if (!selected && scroller.current) scroller.current.scrollTop = savedScroll.current;
-  }, [selected]);
 
   const materialChips = data?.facets.materials ?? [];
   const thicknessChips = data?.facets.thicknesses ?? [];
@@ -120,92 +111,96 @@ function Board() {
   const total = data?.total ?? 0;
   const from = total ? (page - 1) * PAGE_SIZE + 1 : 0;
   const to = Math.min(total, page * PAGE_SIZE);
-
   const lastPage = Math.max(1, Math.ceil(total / PAGE_SIZE));
   useEffect(() => { if (total > 0 && page > lastPage) patch({ page: lastPage > 1 ? String(lastPage) : null }); }, [total, page, lastPage]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const clearFilters = () => { setSearch(""); patch({ material: null, thickness: null, customer: null, q: null }); };
+  const tabs = TABS.filter((item) => item.id !== "mine" || canWork);
+  const hasChips = materialShown.length > 0 || thicknessShown.length > 0 || filtered;
+  // The material/thickness filter travels along so the detail page can highlight the matching việc.
+  const detailPath = (order: CuttingOrder) => {
+    const keep = new URLSearchParams();
+    if (material) keep.set("material", material);
+    if (thickness) keep.set("thickness", thickness);
+    return `/cutting/orders/${order.id}${keep.size ? `?${keep}` : ""}`;
+  };
+  const open = (order: CuttingOrder) => navigate(detailPath(order), { state: { seed: order, fromList: true } });
+
+  // Old links (/cutting?order=…) now live on their own page.
+  if (get("order")) return <Navigate to={`/cutting/orders/${get("order")}`} replace />;
 
   return (
-    <div className="flex h-[calc(100dvh-4.25rem-2rem)] flex-col sm:h-[calc(100dvh-4.25rem-3rem)] xl:h-[calc(100dvh-4.25rem-4rem)]">
-      <StopBanners requests={stops.data ?? []} />
-      <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">
-        <h1 className="font-display text-3xl leading-none">Việc cắt</h1>
+    <div>
+      <PageHeader title="Phiếu cắt" description="Các phiếu đang chờ, đang cắt và đã xong ở xưởng." action={<div className="flex flex-wrap items-center gap-3">
         <span className={cn("inline-flex items-center gap-1.5 text-xs font-medium tabular-nums", offline ? "text-danger-fg" : "text-muted-foreground")} aria-live="polite">
           {offline ? <WifiOff className="h-3.5 w-3.5" /> : <Wifi className="h-3.5 w-3.5" />}
           {offline ? "Mất kết nối — dữ liệu lúc" : "Cập nhật lúc"} {orders.dataUpdatedAt ? formatClock(new Date(orders.dataUpdatedAt)) : "…"}
         </span>
-        <div className="ml-auto flex gap-2">
+        <div className="flex gap-2">
           {can(PERMISSIONS.cuttingMaterialManage) && <Button variant="secondary" onClick={() => setMaterialsOpen(true)}><Layers className="h-4 w-4" />Chất liệu</Button>}
           {can(PERMISSIONS.cuttingWrite) && <Link to="/cutting/new" className={linkButton.primary}><Plus className="h-4 w-4" />Tạo phiếu</Link>}
         </div>
-      </div>
+      </div>} />
+      <StopBanners requests={stops.data ?? []} />
 
-      <div className="flex min-h-0 flex-1 gap-5">
-        <section className={cn("min-h-0 w-full flex-col min-[1200px]:flex min-[1200px]:w-[400px] min-[1200px]:shrink-0", selected ? "hidden" : "flex")} aria-label="Hàng đợi phiếu cắt">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <input value={search} onChange={(event) => setSearch(event.target.value)} maxLength={255} className="field min-h-11 pl-10" placeholder="Tìm mã phiếu, khách hàng, tên tệp" aria-label="Tìm phiếu cắt" />
+      <section aria-label="Danh sách phiếu cắt">
+        <div role="tablist" className="relative mb-4 flex gap-1 overflow-x-auto overflow-y-hidden [scrollbar-width:none] after:absolute after:inset-x-0 after:bottom-0 after:h-px after:bg-border [&::-webkit-scrollbar]:hidden">
+          {tabs.map((item) => {
+            const count = item.id === "open" ? data?.tab_counts.open : item.id === "mine" ? data?.tab_counts.mine : undefined;
+            const active = tab === item.id;
+            return (
+              <button key={item.id} role="tab" aria-selected={active} onClick={() => patch({ tab: item.id === "open" ? null : item.id })}
+                className={cn("relative z-10 inline-flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-3.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent",
+                  active ? "border-accent text-foreground" : "border-transparent text-muted-foreground hover:text-foreground")}>
+                {item.label}
+                {!!count && <span className={cn("min-w-5 rounded-full px-1.5 text-center text-xs leading-5 tabular-nums", active ? "bg-accent text-white" : "bg-muted text-muted-foreground")}>{count}</span>}
+              </button>
+            );
+          })}
+        </div>
+        <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center">
+          <div className="relative w-full lg:max-w-md lg:shrink-0">
+            <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <input value={search} onChange={(event) => setSearch(event.target.value)} maxLength={255} className="field pl-11" placeholder="Tìm mã phiếu, khách hàng, tên tệp" aria-label="Tìm phiếu cắt" />
+            {search && <button type="button" onClick={() => setSearch("")} className="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg p-1 text-muted-foreground hover:bg-muted" aria-label="Xóa tìm kiếm"><X className="h-4 w-4" /></button>}
           </div>
-          <div role="tablist" className="mt-2.5 grid auto-cols-fr grid-flow-col gap-1 rounded-2xl bg-muted p-1">
-            {TABS.filter((item) => item.id !== "mine" || canWork).map((item) => {
-              const count = item.id === "open" ? data?.tab_counts.open : item.id === "mine" ? data?.tab_counts.mine : undefined;
-              return (
-                <button key={item.id} role="tab" aria-selected={tab === item.id} onClick={() => patch({ tab: item.id === "open" ? null : item.id })}
-                  className={cn("flex min-h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[13px] font-semibold leading-tight transition focus:outline-none focus-visible:ring-2 focus-visible:ring-accent",
-                    tab === item.id ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>
-                  <span className="max-w-full truncate">{item.label}</span>
-                  {count !== undefined && <span className={cn("min-w-5 rounded-full px-1.5 text-[11px] leading-5 tabular-nums", tab === item.id ? "bg-accent text-white" : "bg-border")}>{count}</span>}
-                </button>
-              );
-            })}
-          </div>
-          {(materialShown.length > 0 || thicknessShown.length > 0 || filtered) && (
-            <div className="mt-3 space-y-2">
-              {(filtered || customer) && (
-                <div className="flex items-center gap-2">
-                  {customer && <Chip active onClick={() => patch({ customer: null })}>Khách: {data?.items[0]?.customer.name ?? "đã chọn"}<X className="h-3.5 w-3.5" /></Chip>}
-                  {filtered && <button type="button" onClick={clearFilters} className="min-h-9 text-sm font-semibold text-accent hover:underline">Xóa lọc</button>}
-                </div>
-              )}
-              {materialShown.length > 0 && <ChipRow>{materialShown.map((item) => <Chip key={item.id} active={material === item.id} onClick={() => patch({ material: material === item.id ? null : item.id })}><MaterialDot name={item.name} />{item.name}<span className="opacity-70">{item.count}</span></Chip>)}</ChipRow>}
-              {thicknessShown.length > 0 && <ChipRow>{thicknessShown.map((item) => <Chip key={item.value} active={thickness === String(item.value)} onClick={() => patch({ thickness: thickness === String(item.value) ? null : String(item.value) })}><span className="font-semibold tabular-nums">{formatMm(item.value)}</span><span className="opacity-70">{item.count}</span></Chip>)}</ChipRow>}
+          {hasChips && (
+            <div className="min-w-0 flex-1">
+              <ChipRow>
+                {customer && <Chip active onClick={() => patch({ customer: null })}>Khách: {data?.items[0]?.customer.name ?? "đã chọn"}<X className="h-3.5 w-3.5" /></Chip>}
+                {materialShown.map((item) => <Chip key={item.id} active={material === item.id} onClick={() => patch({ material: material === item.id ? null : item.id })}><MaterialDot name={item.name} />{item.name}<span className="opacity-70">{item.count}</span></Chip>)}
+                {materialShown.length > 0 && thicknessShown.length > 0 && <span className="mx-1 w-px shrink-0 self-stretch bg-border" aria-hidden />}
+                {thicknessShown.map((item) => <Chip key={item.value} active={thickness === String(item.value)} onClick={() => patch({ thickness: thickness === String(item.value) ? null : String(item.value) })}><span className="font-semibold tabular-nums">{formatMm(item.value)}</span><span className="opacity-70">{item.count}</span></Chip>)}
+                {filtered && <button type="button" onClick={clearFilters} className="min-h-10 shrink-0 px-2 text-sm font-semibold text-accent hover:underline">Xóa lọc</button>}
+              </ChipRow>
             </div>
           )}
+        </div>
 
-          <div ref={scroller} onScroll={(event) => { if (!selected) savedScroll.current = event.currentTarget.scrollTop; }} className="app-scrollbar -mx-1 mt-3 min-h-0 flex-1 overflow-y-auto px-1 pb-1">
-            {orders.isLoading ? (
-              <div className="space-y-3">{[0, 1, 2].map((key) => <div key={key} className="h-40 animate-pulse rounded-2xl bg-muted" />)}</div>
-            ) : data && data.items.length === 0 ? (
-              <EmptyState icon={filtered ? SearchX : ClipboardList} title={filtered ? "Không có phiếu nào khớp bộ lọc" : tab === "mine" ? "Bạn chưa nhận việc nào" : "Chưa có phiếu cắt"}>
-                {filtered && <Button variant="secondary" onClick={clearFilters}>Xóa lọc</Button>}
-                {!filtered && tab === "mine" && <Button variant="secondary" onClick={() => patch({ tab: null })}>Xem phiếu đang mở</Button>}
-              </EmptyState>
-            ) : (
-              <div className="grid gap-3 min-[700px]:max-[1199px]:grid-cols-2">
-                {data?.items.map((item) => <OrderCard key={item.id} order={item} selected={item.id === selected} onSelect={() => patch({ order: item.id }, true)} />)}
-              </div>
-            )}
+        {orders.isLoading ? (
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{[0, 1, 2, 3].map((key) => <div key={key} className="h-36 animate-pulse rounded-xl bg-muted" />)}</div>
+        ) : data && data.items.length === 0 ? (
+          <div className="card"><EmptyState icon={filtered ? SearchX : ClipboardList} title={filtered ? "Không có phiếu nào khớp bộ lọc" : tab === "mine" ? "Bạn chưa nhận việc nào" : "Chưa có phiếu cắt"}>
+            {filtered && <Button variant="secondary" className="mt-4" onClick={clearFilters}>Xóa lọc</Button>}
+            {!filtered && tab === "mine" && <Button variant="secondary" className="mt-4" onClick={() => patch({ tab: null })}>Xem phiếu đang mở</Button>}
+          </EmptyState></div>
+        ) : (
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {data?.items.map((item) => <OrderCard key={item.id} order={item} mine={mineCount(item)} onSelect={() => open(item)} />)}
           </div>
-          {total > 0 && (
-            <div className="mt-2 flex items-center justify-between border-t border-border pt-2 text-sm tabular-nums text-muted-foreground">
-              <span>{from}–{to} / {total}</span>
-              <div className="flex gap-1">
-                <Button variant="ghost" className="h-11 w-11 p-0" disabled={page <= 1} onClick={() => patch({ page: String(page - 1) })} aria-label="Trang trước"><ChevronLeft className="h-5 w-5" /></Button>
-                <Button variant="ghost" className="h-11 w-11 p-0" disabled={to >= total} onClick={() => patch({ page: String(page + 1) })} aria-label="Trang sau"><ChevronRight className="h-5 w-5" /></Button>
-              </div>
-            </div>
-          )}
-        </section>
+        )}
 
-        <section className={cn("app-scrollbar min-h-0 min-w-0 flex-1 overflow-y-auto pb-2 min-[1200px]:block", selected ? "block" : "hidden")} aria-label="Chi tiết phiếu cắt">
-          {selected ? (
-            <OrderDetail id={selected} seed={seed} material={material} thickness={thickness} offline={offline} onBack={() => (location.state?.fromList ? navigate(-1) : patch({ order: null }))} />
-          ) : (
-            <div className="flex h-full items-center justify-center rounded-2xl border border-dashed border-border"><EmptyState icon={ClipboardList} title="Chọn một phiếu ở bên trái để xem chi tiết" /></div>
-          )}
-        </section>
-      </div>
+        {total > 0 && (
+          <footer className="mt-4 flex items-center justify-between gap-3 text-sm">
+            <p className="tabular-nums text-muted-foreground">{from}–{to} / {total} phiếu</p>
+            <div className="flex items-center gap-2">
+              <Button variant="secondary" className="h-10 min-h-10 w-10 p-0" disabled={page <= 1} onClick={() => patch({ page: String(page - 1) })} aria-label="Trang trước"><ChevronLeft className="h-4 w-4" /></Button>
+              <span className="min-w-24 text-center text-xs tabular-nums">Trang {page} / {lastPage}</span>
+              <Button variant="secondary" className="h-10 min-h-10 w-10 p-0" disabled={to >= total} onClick={() => patch({ page: String(page + 1) })} aria-label="Trang sau"><ChevronRight className="h-4 w-4" /></Button>
+            </div>
+          </footer>
+        )}
+      </section>
       <MaterialsModal open={materialsOpen} onClose={() => setMaterialsOpen(false)} />
     </div>
   );

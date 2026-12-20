@@ -53,13 +53,13 @@ function Column({
       </div>
       <div className="text-center">
         <p
-          className={`text-[10px] leading-none ${
+          className={`text-xs leading-none ${
             isToday ? "font-semibold text-accent" : "text-muted-foreground"
           }`}
         >
           {weekday}
         </p>
-        <p className="mt-0.5 text-[10px] leading-none tabular-nums text-muted-foreground">{day}</p>
+        <p className="mt-0.5 text-xs leading-none tabular-nums text-muted-foreground">{day}</p>
       </div>
       <span className="sr-only">{total} tin</span>
     </div>
@@ -92,11 +92,11 @@ export function WeeklyTrendChart({ data }: { data?: Dashboard }) {
 
       <div className="mt-3 flex items-end justify-between gap-3">
         <div>
-          <span className="font-display text-2xl leading-none">{totalSent}</span>
+          <span className="font-semibold text-2xl leading-none">{totalSent}</span>
           <span className="ml-2 text-xs text-muted-foreground">đã gửi</span>
         </div>
         {totalFailed > 0 && (
-          <span className="rounded-full bg-danger-bg px-2 py-0.5 text-[11px] font-medium text-danger-fg">
+          <span className="rounded-full bg-danger-bg px-2 py-0.5 text-xs font-medium text-danger-fg">
             {totalFailed} thất bại
           </span>
         )}

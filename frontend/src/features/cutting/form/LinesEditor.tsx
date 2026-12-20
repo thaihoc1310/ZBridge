@@ -33,7 +33,7 @@ export function LinesEditor({ lines, onChange, materials, issues, locked, showEr
         const lock = locked.get(line.key);
         const issue = showErrors ? issues[line.key] ?? {} : {};
         return (
-          <div key={line.key} className={cn("rounded-2xl border bg-card p-3.5", lock ? "border-border bg-muted/40" : "border-border")}>
+          <div key={line.key} className={cn("rounded-xl border bg-card p-3.5", lock ? "border-border bg-muted/40" : "border-border")}>
             <div className="grid gap-3 min-[900px]:grid-cols-[2rem_minmax(0,1.6fr)_8rem_9.5rem_minmax(0,1.4fr)_2.75rem] min-[900px]:items-start">
               <span className="text-sm font-semibold text-muted-foreground min-[900px]:pt-3.5">#{index + 1}</span>
               <div>

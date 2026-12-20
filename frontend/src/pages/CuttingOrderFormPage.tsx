@@ -134,7 +134,7 @@ function Form({ order, source, onReload }: { order?: CuttingOrder; source?: Cutt
       if (customerId !== order.customer.id) body.customer_id = customerId;
       return api<CuttingOrder>(`/cutting/orders/${order.id}/revise`, { method: "POST", body: JSON.stringify(body) });
     },
-    onSuccess: (saved) => { setSubmitted(true); void queryClient.invalidateQueries({ queryKey: ["cutting"] }); navigate(`/cutting?order=${saved.id}`); },
+    onSuccess: (saved) => { setSubmitted(true); void queryClient.invalidateQueries({ queryKey: ["cutting"] }); navigate(`/cutting/orders/${saved.id}`); },
     onError: (failure) => {
       setError(errorText(failure));
       if (failure instanceof ApiError && failure.status === 409 && failure.code === "ORDER_CHANGED") setConflict(true);
@@ -150,7 +150,7 @@ function Form({ order, source, onReload }: { order?: CuttingOrder; source?: Cutt
     if (!skipConfirm && !fileIds.length) { setConfirmEmpty(true); return; }
     save.mutate();
   };
-  const cancel = () => { if (!dirty || window.confirm("Bỏ các thay đổi chưa lưu?")) navigate(order ? `/cutting?order=${order.id}` : "/cutting"); };
+  const cancel = () => { if (!dirty || window.confirm("Bỏ các thay đổi chưa lưu?")) navigate(order ? `/cutting/orders/${order.id}` : "/cutting"); };
 
   const customerOptions = useMemo(() => {
     const list = (customers.data ?? []).map((item) => ({ value: item.id, label: item.name }));
@@ -169,12 +169,12 @@ function Form({ order, source, onReload }: { order?: CuttingOrder; source?: Cutt
   );
 
   return (
-    <div className="mx-auto max-w-[1400px] pb-28 min-[1100px]:pb-0">
-      <button type="button" onClick={cancel} className="mb-4 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-muted-foreground hover:text-accent"><ArrowLeft className="h-4 w-4" />Việc cắt</button>
-      <h1 className="mb-6 font-display text-3xl sm:text-4xl">{order ? <>Sửa phiếu <span className="font-mono text-2xl">{order.code}</span></> : source ? <>Tạo lại từ <span className="font-mono text-2xl">{source.code}</span></> : "Tạo phiếu cắt"}</h1>
+    <div className="pb-28 min-[1100px]:pb-0">
+      <button type="button" onClick={cancel} className="mb-4 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-muted-foreground hover:text-accent"><ArrowLeft className="h-4 w-4" />Phiếu cắt</button>
+      <h1 className="mb-6 text-2xl font-semibold leading-tight text-foreground">{order ? <>Sửa phiếu <span className="font-mono">{order.code}</span></> : source ? <>Tạo lại từ <span className="font-mono">{source.code}</span></> : "Tạo phiếu cắt"}</h1>
       <div className="grid gap-6 min-[1100px]:grid-cols-[minmax(0,1fr)_320px] min-[1100px]:items-start">
         <div className="space-y-5">
-          {error && <div role="alert" className="flex gap-3 rounded-2xl border border-danger-border bg-danger-bg p-4 text-sm font-medium text-danger-fg"><TriangleAlert className="h-5 w-5 shrink-0" />{error}{conflict && onReload && <Button variant="secondary" className="ml-auto shrink-0" onClick={onReload}>Tải lại phiếu</Button>}</div>}
+          {error && <div role="alert" className="flex gap-3 rounded-xl border border-danger-border bg-danger-bg p-4 text-sm font-medium text-danger-fg"><TriangleAlert className="h-5 w-5 shrink-0" />{error}{conflict && onReload && <Button variant="secondary" className="ml-auto shrink-0" onClick={onReload}>Tải lại phiếu</Button>}</div>}
           <Section title="Khách hàng và hạn" note={inProgress ? "Đã có người nhận việc. Muốn đổi khách hãy thu hồi phiếu và tạo phiếu mới." : undefined}>
             <div className="grid gap-5 sm:grid-cols-2">
               <div>
@@ -223,7 +223,7 @@ function Form({ order, source, onReload }: { order?: CuttingOrder; source?: Cutt
           <div className="mt-5 flex gap-2">{actions}</div>
         </aside>
       </div>
-      <div className="fixed inset-x-0 bottom-0 z-30 flex gap-2 border-t border-border bg-card/95 p-3 backdrop-blur min-[1100px]:hidden">{actions}</div>
+      <div className="fixed inset-x-0 bottom-0 z-30 flex gap-2 border-t border-border bg-card p-3 min-[1100px]:hidden">{actions}</div>
 
       <Modal open={confirmEmpty} onClose={() => setConfirmEmpty(false)} title="Phiếu chưa có bản vẽ" description="Phiếu chưa có bản vẽ. Vẫn đăng?">
         <div className="flex justify-end gap-3"><Button variant="ghost" onClick={() => setConfirmEmpty(false)}>Quay lại</Button><Button onClick={() => { setConfirmEmpty(false); submit(true); }}>Vẫn đăng</Button></div>
@@ -240,9 +240,9 @@ export function CuttingOrderFormPage() {
   const query = useOrder(id ?? from);
   const [reload, setReload] = useState(0);
   if (!id && !from) return <Form />;
-  if (query.isLoading) return <div className="mx-auto max-w-[1400px] space-y-4"><div className="h-10 w-64 animate-pulse rounded-xl bg-muted" /><div className="h-64 animate-pulse rounded-2xl bg-muted" /></div>;
+  if (query.isLoading) return <div className="space-y-4"><div className="h-10 w-64 animate-pulse rounded-xl bg-muted" /><div className="h-64 animate-pulse rounded-xl bg-muted" /></div>;
   if (!query.data) return <EmptyState icon={TriangleAlert} title="Không tìm thấy phiếu cắt"><Link to="/cutting" className="font-semibold text-accent">Về danh sách</Link></EmptyState>;
   if (!id) return <Form key={query.data.id} source={query.data} />;
-  if (query.data.status !== "OPEN") return <EmptyState icon={TriangleAlert} title="Phiếu đã đóng nên không sửa được"><Link to={`/cutting?order=${id}`} className="font-semibold text-accent">Xem phiếu</Link></EmptyState>;
+  if (query.data.status !== "OPEN") return <EmptyState icon={TriangleAlert} title="Phiếu đã đóng nên không sửa được"><Link to={`/cutting/orders/${id}`} className="font-semibold text-accent">Xem phiếu</Link></EmptyState>;
   return <Form key={`${query.data.id}-${reload}`} order={query.data} onReload={() => void query.refetch().then(() => setReload((n) => n + 1))} />;
 }

@@ -88,7 +88,7 @@ export function ManualDebtReminderModal({
     >
       {queued ? (
         <div className="text-center">
-          <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-success-bg text-success-fg">
+          <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-xl bg-success-bg text-success-fg">
             <CheckCircle2 className="h-7 w-7" />
           </span>
           <h3 className="mt-4 text-base font-semibold">Đã bắt đầu gửi</h3>
@@ -111,7 +111,7 @@ export function ManualDebtReminderModal({
       ) : (
         <div className="space-y-5">
           <div className="rounded-xl border border-border bg-muted/30 p-4">
-            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+            <p className="text-xs font-medium text-muted-foreground">
               Sẽ gửi theo thứ tự
             </p>
             <ol className="mt-3 space-y-3 text-sm">

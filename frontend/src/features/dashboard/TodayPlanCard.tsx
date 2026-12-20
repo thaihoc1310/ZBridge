@@ -59,7 +59,7 @@ export function TodayPlanCard({ data }: { data?: Dashboard }) {
                 </span>
                 <span className="min-w-0 flex-1 truncate">{customer_name}</span>
                 {overdue && (
-                  <span className="shrink-0 rounded-full bg-warning-bg px-2 py-0.5 text-[10px] font-medium text-warning-fg">
+                  <span className="shrink-0 rounded-full bg-warning-bg px-2 py-0.5 text-xs font-medium text-warning-fg">
                     đang chờ gửi
                   </span>
                 )}
@@ -93,16 +93,16 @@ export function TodayPlanCard({ data }: { data?: Dashboard }) {
             className="group flex items-center justify-between gap-2 text-sm transition hover:text-accent"
           >
             <span>
-              <span className="font-display text-lg leading-none">{waiting}</span>
+              <span className="font-semibold text-lg leading-none">{waiting}</span>
               <span className="ml-2 text-xs text-muted-foreground">
                 vòng tag đang chờ khách phản hồi
               </span>
             </span>
-            <ArrowUpRight className="h-4 w-4 shrink-0 text-muted-foreground transition group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-accent" />
+            <ArrowUpRight className="h-4 w-4 shrink-0 text-muted-foreground transition-colors group-hover:text-accent" />
           </Link>
         ) : (
           <p className="text-sm">
-            <span className="font-display text-lg leading-none">{waiting}</span>
+            <span className="font-semibold text-lg leading-none">{waiting}</span>
             <span className="ml-2 text-xs text-muted-foreground">
               vòng tag đang chờ khách phản hồi
             </span>

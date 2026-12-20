@@ -108,7 +108,7 @@ export function HealthStrip({ data }: { data?: Dashboard }) {
 
   if (!data) {
     return (
-      <section className="mt-3 rounded-2xl border border-border bg-card p-5 shadow-card">
+      <section className="mt-3 rounded-xl border border-border bg-card p-5">
         <div className="h-5 w-56 animate-pulse rounded bg-muted" />
         <div className="mt-4 h-20 animate-pulse rounded-xl bg-muted/60" />
       </section>
@@ -117,16 +117,14 @@ export function HealthStrip({ data }: { data?: Dashboard }) {
 
   if (!issues.length) {
     return (
-      <section className="mt-3 rounded-2xl border border-success-border bg-card p-5 shadow-card sm:p-6">
+      <section className="mt-3 rounded-xl border border-success-border bg-card p-5 sm:p-6">
         <div className="grid gap-5 lg:grid-cols-[1fr_1.1fr] lg:items-center">
           <div>
-            <span className="inline-flex items-center gap-2 rounded-full border border-success-border bg-success-bg px-3 py-1.5 font-mono text-[10px] uppercase tracking-widest text-success-fg">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-success-bg px-2.5 py-1 text-xs font-medium text-success-fg">
               <ShieldCheck className="h-3 w-3" />
               Vận hành bình thường
             </span>
-            <h2 className="mt-3 font-display text-xl sm:text-2xl">
-              Không có gì cần <span className="gradient-text">xử lý.</span>
-            </h2>
+            <h2 className="mt-3 text-base font-semibold">Không có gì cần xử lý</h2>
             <p className="mt-1.5 max-w-md text-sm leading-relaxed text-muted-foreground">
               Bot đang kết nối, mọi nhóm còn khả dụng và các lịch tự động đều đang chạy.
             </p>
@@ -138,10 +136,10 @@ export function HealthStrip({ data }: { data?: Dashboard }) {
   }
 
   return (
-    <section className="mt-3 rounded-2xl border border-warning-border bg-card p-5 shadow-card sm:p-6">
+    <section className="mt-3 rounded-xl border border-warning-border bg-card p-5 sm:p-6">
       <div className="grid gap-5 lg:grid-cols-[1.15fr_1fr] lg:items-start">
         <div>
-          <span className="inline-flex items-center gap-2 rounded-full border border-warning-border bg-warning-bg px-3 py-1.5 font-mono text-[10px] uppercase tracking-widest text-warning-fg">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-warning-bg px-2.5 py-1 text-xs font-medium text-warning-fg">
             <AlertTriangle className="h-3 w-3" />
             {issues.length} việc cần xem
           </span>
@@ -152,7 +150,7 @@ export function HealthStrip({ data }: { data?: Dashboard }) {
                   <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-warning-fg" />
                   <span className="flex-1 leading-relaxed">{label}</span>
                   {to && (
-                    <ChevronRight className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground transition group-hover:translate-x-0.5 group-hover:text-accent" />
+                    <ChevronRight className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground transition-colors group-hover:text-accent" />
                   )}
                 </>
               );

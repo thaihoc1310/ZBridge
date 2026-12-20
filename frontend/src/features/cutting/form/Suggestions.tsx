@@ -26,7 +26,7 @@ export function Suggestions({ items, materials, canManage, onApply, onCreateMate
   const chosen = items.filter((item) => !skipped.has(suggestionKey(item)));
   const known = (item: Suggestion) => findMaterial(materials, item.material);
   return (
-    <div className="rounded-2xl border border-info-border bg-info-bg p-4">
+    <div className="rounded-xl border border-info-border bg-info-bg p-4">
       <p className="flex items-center gap-2 font-semibold text-info-fg"><Sparkles className="h-4 w-4" />Tìm thấy {items.length} việc trong bản vẽ</p>
       <ul className="mt-3 space-y-1">
         {items.map((item) => {
