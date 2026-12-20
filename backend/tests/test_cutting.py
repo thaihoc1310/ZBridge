@@ -592,6 +592,13 @@ async def test_list_filters_tabs_search_pagination_and_facets(world) -> None:
     assert (await ids(material_id=steel, thickness=4))[0] == ["PC-0001"]
     assert (await ids(material_id=inox, thickness="4.000"))[0] == ["PC-0002"]
     assert (await ids(thickness=2))[0] == ["PC-0001", "PC-0003"]
+    # Several values: any of them, still on the same line.
+    assert (await ids(material_id=[inox, steel], thickness=4))[0] == ["PC-0001", "PC-0002"]
+    assert (await ids(material_id=inox, thickness=[2, 4]))[0] == ["PC-0001", "PC-0002"]
+    assert (await ids(material_id=steel, thickness=[2, "4.0"]))[0] == ["PC-0001", "PC-0003"]
+    too_many = {"material_id": [inox] * 51}
+    assert (await w.c1.get("/api/cutting/orders", params=too_many)).status_code == 422
+    assert (await w.c1.get("/api/cutting/orders", params={"thickness": [2, 0]})).status_code == 422
     assert (await ids(customer_id=str(w.ids["c2"])))[0] == ["PC-0002"]
     # Search by code, bare number, customer name and attached file name.
     assert (await ids(q="PC-0003"))[0] == ["PC-0003"]
@@ -622,6 +629,8 @@ async def test_list_filters_tabs_search_pagination_and_facets(world) -> None:
     assert data["facets"]["thicknesses"] == [{"value": 4.0, "count": 1}]  # inox only
     _, data = await ids(material_id=steel)
     assert data["facets"]["thicknesses"] == [{"value": 2.0, "count": 1}, {"value": 4.0, "count": 1}]
+    _, data = await ids(material_id=[inox, steel])
+    assert data["facets"]["thicknesses"] == [{"value": 2.0, "count": 1}, {"value": 4.0, "count": 2}]
     assert len(data["facets"]["materials"]) == 2  # ignores its own filter
 
     # Pagination never repeats an order and totals are counted before slicing.

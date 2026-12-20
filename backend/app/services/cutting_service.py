@@ -976,12 +976,12 @@ async def list_stop_requests(db: AsyncSession, user: User) -> list[StopRequest]:
     ]
 
 
-def _spec_exists(material_id: uuid.UUID | None, thickness: Decimal | None, open_only: bool):
+def _spec_exists(material_ids: list[uuid.UUID], thicknesses: list[Decimal], open_only: bool):
     conditions = [CuttingLine.order_id == CuttingOrder.id]
-    if material_id is not None:
-        conditions.append(CuttingLine.material_id == material_id)
-    if thickness is not None:
-        conditions.append(CuttingLine.thickness_mm == thickness)
+    if material_ids:
+        conditions.append(CuttingLine.material_id.in_(material_ids))
+    if thicknesses:
+        conditions.append(CuttingLine.thickness_mm.in_(thicknesses))
     if open_only:
         conditions.append(CuttingLine.status != DONE)
     return exists().where(*conditions)
@@ -993,8 +993,8 @@ async def list_orders(
     *,
     tab: str,
     q: str | None,
-    material_id: uuid.UUID | None,
-    thickness: Decimal | None,
+    material_id: list[uuid.UUID],
+    thickness: list[Decimal],
     customer_id: uuid.UUID | None,
     created_by_me: bool,
     page: int,
@@ -1012,7 +1012,7 @@ async def list_orders(
     conditions = [CuttingOrder.status == status]
     if tab == "mine":
         conditions.append(holds_mine)
-    if material_id is not None or thickness is not None:
+    if material_id or thickness:
         conditions.append(_spec_exists(material_id, thickness, tab in ("open", "mine")))
     if customer_id is not None:
         conditions.append(CuttingOrder.customer_id == customer_id)
@@ -1088,8 +1088,8 @@ async def list_orders(
         .group_by(CuttingLine.thickness_mm)
         .order_by(CuttingLine.thickness_mm)
     )
-    if material_id is not None:
-        thickness_query = thickness_query.where(CuttingLine.material_id == material_id)
+    if material_id:
+        thickness_query = thickness_query.where(CuttingLine.material_id.in_(material_id))
     thickness_rows = await db.execute(thickness_query)
     return OrderListResponse(
         items=[order_response(loaded[i], user.id) for i in ids],

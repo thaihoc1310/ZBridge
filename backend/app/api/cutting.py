@@ -1,9 +1,10 @@
 import uuid
 from decimal import Decimal
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query, Request, Response, status
 from fastapi.responses import FileResponse as FileDownload
+from pydantic import Field
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.requests import ClientDisconnect
 
@@ -116,8 +117,9 @@ async def download_file(
 async def orders(
     tab: Literal["open", "mine", "done", "recalled"] = "open",
     q: str | None = Query(default=None, max_length=255),
-    material_id: uuid.UUID | None = None,
-    thickness: Decimal | None = Query(default=None, gt=0),
+    # Repeat a parameter to pick several: an order matches when one open việc is any of them.
+    material_id: list[uuid.UUID] = Query(default=[], max_length=50),
+    thickness: list[Annotated[Decimal, Field(gt=0)]] = Query(default=[], max_length=50),
     customer_id: uuid.UUID | None = None,
     created_by: Literal["me"] | None = None,
     page: int = Query(default=1, ge=1, le=100_000),

@@ -38,8 +38,11 @@ function Detail({ order, material, thickness, offline }: { order: CuttingOrder; 
   const action = useOrderAction(order.id);
   const [confirm, setConfirm] = useState<Confirm>(null);
   const [reason, setReason] = useState("");
+  // The board's filter comes along as comma lists: a việc matches any picked material and any picked thickness.
   const filtering = Boolean(material || thickness);
-  const matches = (line: CuttingLine) => (!material || line.material_id === material) && (!thickness || line.thickness_mm === Number(thickness));
+  const materials = material ? material.split(",") : [];
+  const thicknesses = thickness ? thickness.split(",").map(Number) : [];
+  const matches = (line: CuttingLine) => (!materials.length || materials.includes(line.material_id)) && (!thicknesses.length || thicknesses.includes(line.thickness_mm));
   const openLines = order.lines.filter((line) => line.status === "OPEN");
   const holders = order.lines.filter((line) => line.status === "CLAIMED");
   const live = order.status === "OPEN";

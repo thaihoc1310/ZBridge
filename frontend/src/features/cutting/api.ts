@@ -5,7 +5,7 @@ import type { CuttingEvent, CuttingFile, CuttingOrder, CustomerOption, Material,
 
 const POLL = { refetchInterval: 10_000, refetchOnWindowFocus: true } as const;
 
-export type ListParams = Record<string, string | number | undefined | null>;
+export type ListParams = Record<string, string | number | string[] | undefined | null>;
 
 export const useOrders = (params: ListParams) =>
   useQuery({ queryKey: ["cutting", "orders", params], queryFn: () => api<OrderList>(`/cutting/orders${queryString(params)}`), placeholderData: (previous) => previous, ...POLL });
