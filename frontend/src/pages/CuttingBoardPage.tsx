@@ -11,7 +11,7 @@ import { EmptyState, linkButton, MaterialDot, NowProvider } from "../features/cu
 import { formatClock, formatMm } from "../features/cutting/format";
 import { MaterialsModal } from "../features/cutting/MaterialsModal";
 import { OrderCard } from "../features/cutting/OrderCard";
-import { StopBanners } from "../features/cutting/StopBanners";
+import { ChangeBanners, StopBanners } from "../features/cutting/StopBanners";
 import { ToastProvider } from "../features/cutting/Toast";
 import type { CuttingOrder, Tab } from "../features/cutting/types";
 
@@ -202,6 +202,7 @@ function Board() {
         </div>
       </div>} />
       <StopBanners requests={stops.data ?? []} />
+      <ChangeBanners />
 
       <section aria-label="Danh sách phiếu cắt">
         {/* Wide screens: tabs left, search + filter right on one baseline. Narrow: search row on top, tabs below. */}

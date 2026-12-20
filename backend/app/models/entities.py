@@ -947,6 +947,8 @@ class CuttingLine(TimestampMixin, Base):
     claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     recall_acknowledged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Holder last dismissed the "phiếu vừa sửa" notice; null means since claimed_at.
+    changes_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     order: Mapped[CuttingOrder] = relationship(back_populates="lines")
 

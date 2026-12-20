@@ -19,6 +19,7 @@ export type CuttingOrder = {
   progress: { lines_total: number; lines_done: number; lines_claimed: number; lines_open: number; qty_total: number; qty_done: number };
 };
 export type CuttingEvent = { id: string; type: string; line_no: number | null; actor: Person; data: Record<string, unknown>; created_at: string };
+export type ChangeNotice = { order_id: string; code: string; customer_name: string; events: CuttingEvent[] };
 export type StopRequest = {
   order_id: string; code: string; customer_name: string; recall_reason: string | null; recalled_by: Person | null; recalled_at: string;
   lines: { id: string; no: number; material_name: string; thickness_mm: number; quantity: number }[];

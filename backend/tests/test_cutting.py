@@ -737,3 +737,40 @@ async def test_cutting_only_accounts_cannot_reach_other_apis(world) -> None:
         403,
         "FORBIDDEN",
     )
+
+
+async def test_holder_is_told_about_edits_until_acknowledged(world) -> None:
+    w = world
+    order = await make_order(w, lines=[line(w), line(w, thickness=3)])
+    base = f"/api/cutting/orders/{order['id']}"
+    a, b = [x["id"] for x in order["lines"]]
+    await w.c1.post(f"{base}/claim", json={"line_ids": [a, b]})
+    assert (await w.c1.get("/api/cutting/change-notices")).json() == []  # claiming is not an edit
+
+    body = revise_body((await w.eng.get(base)).json())
+    body["lines"][0]["quantity"] = 7
+    edited = (await w.eng.post(f"{base}/revise", json=body)).json()
+    notices = (await w.c1.get("/api/cutting/change-notices")).json()
+    assert [n["code"] for n in notices] == [order["code"]]
+    assert len(notices[0]["events"]) == 1  # two held lines, one edit
+    assert notices[0]["events"][0]["data"]["lines_changed"] == [
+        {"no": 1, "changes": {"quantity": [3, 7]}}
+    ]
+    assert (await w.c2.get("/api/cutting/change-notices")).json() == []
+
+    assert (await w.c1.post(f"{base}/acknowledge-changes")).status_code == 204
+    assert (await w.c1.get("/api/cutting/change-notices")).json() == []
+
+    again = (
+        await w.eng.post(
+            f"{base}/revise", json=revise_body(edited, due_at="2026-12-30T09:00:00+07:00")
+        )
+    ).json()
+    assert len((await w.c1.get("/api/cutting/change-notices")).json()) == 1
+    # Handing both lines back drops the notice; a later claim starts clean.
+    for line_id in (a, b):
+        await w.c1.post(f"{base}/lines/{line_id}/release")
+    assert (await w.c1.get("/api/cutting/change-notices")).json() == []
+    claim = {"line_ids": [a], "content_version": again["content_version"]}
+    assert (await w.c1.post(f"{base}/claim", json=claim)).status_code == 200
+    assert (await w.c1.get("/api/cutting/change-notices")).json() == []

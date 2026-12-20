@@ -36,6 +36,7 @@ from app.models import (
     ZaloGroup,
 )
 from app.schemas.cutting import (
+    ChangeNotice,
     CustomerOption,
     CustomerRef,
     EventResponse,
@@ -773,6 +774,7 @@ def _take(line: CuttingLine, user: User) -> None:
     line.status = CLAIMED
     line.claimed_by_user_id, line.claimed_by_name = user.id, _name(user)
     line.claimed_at = _now()
+    line.changes_seen_at = None
 
 
 def _clear(line: CuttingLine) -> None:
@@ -926,17 +928,60 @@ async def list_events(db: AsyncSession, order_id: uuid.UUID) -> list[EventRespon
         .where(CuttingEvent.order_id == order_id)
         .order_by(CuttingEvent.created_at.desc(), CuttingEvent.id)
     )
-    return [
-        EventResponse(
-            id=row.id,
-            type=row.type,
-            line_no=row.line_no,
-            actor=Person(id=row.actor_user_id, name=row.actor_name),
-            data=row.data,
-            created_at=_utc(row.created_at),
+    return [_event_out(row) for row in rows]
+
+
+def _event_out(row: CuttingEvent) -> EventResponse:
+    return EventResponse(
+        id=row.id,
+        type=row.type,
+        line_no=row.line_no,
+        actor=Person(id=row.actor_user_id, name=row.actor_name),
+        data=row.data,
+        created_at=_utc(row.created_at),
+    )
+
+
+async def list_change_notices(db: AsyncSession, user: User) -> list[ChangeNotice]:
+    """Edits by someone else to open orders where the user holds a line, since they last looked."""
+    seen = func.coalesce(CuttingLine.changes_seen_at, CuttingLine.claimed_at)
+    rows = (
+        await db.execute(
+            select(CuttingOrder.id, CuttingOrder.number, CuttingOrder.customer_name, CuttingEvent)
+            .join(CuttingLine, CuttingLine.order_id == CuttingOrder.id)
+            .join(CuttingEvent, CuttingEvent.order_id == CuttingOrder.id)
+            .where(
+                CuttingOrder.status == CuttingOrderStatus.OPEN,
+                CuttingLine.claimed_by_user_id == user.id,
+                CuttingLine.status == CLAIMED,
+                CuttingEvent.type == "revised",
+                CuttingEvent.created_at > seen,
+                CuttingEvent.actor_user_id.is_distinct_from(user.id),
+            )
+            .order_by(CuttingEvent.created_at, CuttingEvent.id)
         )
-        for row in rows
-    ]
+    ).all()
+    notices: dict[uuid.UUID, ChangeNotice] = {}
+    for order_id, number, customer_name, event in rows:
+        notice = notices.setdefault(
+            order_id,
+            ChangeNotice(
+                order_id=order_id, code=order_code(number), customer_name=customer_name, events=[]
+            ),
+        )
+        # Holding two lines of one order joins each event twice.
+        if all(seen_event.id != event.id for seen_event in notice.events):
+            notice.events.append(_event_out(event))
+    return list(notices.values())
+
+
+async def acknowledge_changes(db: AsyncSession, user: User, order_id: uuid.UUID) -> None:
+    order = await _lock(db, order_id)
+    now = _now()
+    for line in order.lines:
+        if line.status == CLAIMED and line.claimed_by_user_id == user.id:
+            line.changes_seen_at = now
+    await db.commit()
 
 
 async def list_stop_requests(db: AsyncSession, user: User) -> list[StopRequest]:

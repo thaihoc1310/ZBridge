@@ -1,8 +1,12 @@
-import { OctagonAlert } from "lucide-react";
+import { OctagonAlert, PencilLine } from "lucide-react";
 import { Button } from "../../components/ui/Button";
 import { formatMm, formatTime } from "./format";
-import { useOrderAction } from "./api";
-import type { StopRequest } from "./types";
+import { Link } from "react-router-dom";
+import { PERMISSIONS } from "../../lib/permissions";
+import { usePermissions } from "../../lib/session";
+import { useChangeNotices, useOrderAction } from "./api";
+import { describeEvent } from "./History";
+import type { ChangeNotice, StopRequest } from "./types";
 
 function Banner({ request }: { request: StopRequest }) {
   const acknowledge = useOrderAction(request.order_id);
@@ -32,4 +36,33 @@ function Banner({ request }: { request: StopRequest }) {
 export function StopBanners({ requests }: { requests: StopRequest[] }) {
   if (!requests.length) return null;
   return <div className="mb-3 space-y-2">{requests.map((request) => <Banner key={request.order_id} request={request} />)}</div>;
+}
+
+function ChangeBanner({ notice }: { notice: ChangeNotice }) {
+  const acknowledge = useOrderAction(notice.order_id);
+  return (
+    <div role="status" className="flex flex-col gap-3 rounded-xl border border-warning-border bg-warning-bg p-4 text-warning-fg sm:flex-row sm:items-center">
+      <PencilLine className="hidden h-7 w-7 shrink-0 sm:block" />
+      <div className="min-w-0 flex-1 text-[15px] leading-relaxed">
+        <p className="font-semibold">
+          <Link to={`/cutting/orders/${notice.order_id}`} className="font-mono underline-offset-2 hover:underline">{notice.code}</Link> · {notice.customer_name} vừa được sửa, bạn đang cắt phiếu này:
+        </p>
+        <ul className="mt-0.5">
+          {notice.events.map((event) => (
+            <li key={event.id}><span className="tabular-nums">{formatTime(event.created_at)}</span> · {event.actor.name} {describeEvent(event)}</li>
+          ))}
+        </ul>
+      </div>
+      <Button variant="secondary" className="min-h-12 shrink-0 px-6" loading={acknowledge.isPending} onClick={() => acknowledge.mutate({ path: "acknowledge-changes" })}>
+        Đã biết
+      </Button>
+    </div>
+  );
+}
+
+/** Edits to orders where this cutter holds a line, shown until they tap "Đã biết". */
+export function ChangeBanners() {
+  const notices = useChangeNotices(usePermissions().can(PERMISSIONS.cuttingWork)).data ?? [];
+  if (!notices.length) return null;
+  return <div className="mb-3 space-y-2">{notices.map((notice) => <ChangeBanner key={notice.order_id} notice={notice} />)}</div>;
 }

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, API_URL, ApiError, queryString } from "../../api/client";
 import { useToast } from "./Toast";
-import type { CuttingEvent, CuttingFile, CuttingOrder, CustomerOption, Material, OrderList, StopRequest } from "./types";
+import type { ChangeNotice, CuttingEvent, CuttingFile, CuttingOrder, CustomerOption, Material, OrderList, StopRequest } from "./types";
 
 const POLL = { refetchInterval: 10_000, refetchOnWindowFocus: true } as const;
 
@@ -15,6 +15,9 @@ export const useOrder = (id: string | null) =>
 
 export const useStopRequests = (enabled: boolean) =>
   useQuery({ queryKey: ["cutting", "stop-requests"], queryFn: () => api<StopRequest[]>("/cutting/stop-requests"), enabled, ...POLL });
+
+export const useChangeNotices = (enabled: boolean) =>
+  useQuery({ queryKey: ["cutting", "change-notices"], queryFn: () => api<ChangeNotice[]>("/cutting/change-notices"), enabled, ...POLL });
 
 export const useEvents = (id: string, enabled: boolean) =>
   useQuery({ queryKey: ["cutting", "events", id], queryFn: () => api<CuttingEvent[]>(`/cutting/orders/${id}/events`), enabled });
@@ -43,6 +46,7 @@ export function useOrderAction(orderId: string) {
       if (order) queryClient.setQueryData(["cutting", "order", orderId], order);
       void queryClient.invalidateQueries({ queryKey: ["cutting", "orders"] });
       void queryClient.invalidateQueries({ queryKey: ["cutting", "stop-requests"] });
+      void queryClient.invalidateQueries({ queryKey: ["cutting", "change-notices"] });
       void queryClient.invalidateQueries({ queryKey: ["cutting", "events", orderId] });
     },
     onError: (error) => {

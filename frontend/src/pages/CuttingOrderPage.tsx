@@ -5,7 +5,7 @@ import { usePermissions } from "../lib/session";
 import { isOffline, useOrder, useStopRequests } from "../features/cutting/api";
 import { NowProvider } from "../features/cutting/components";
 import { OrderDetail } from "../features/cutting/OrderDetail";
-import { StopBanners } from "../features/cutting/StopBanners";
+import { ChangeBanners, StopBanners } from "../features/cutting/StopBanners";
 import { ToastProvider } from "../features/cutting/Toast";
 import type { CuttingOrder } from "../features/cutting/types";
 
@@ -22,6 +22,7 @@ function Page() {
   return (
     <div>
       <StopBanners requests={stops.data ?? []} />
+      <ChangeBanners />
       <Link to="/cutting" onClick={(event) => { if (state?.fromList) { event.preventDefault(); back(); } }}
         className="mb-5 inline-flex items-center gap-2 text-sm font-medium text-muted-foreground transition hover:text-accent">
         <ArrowLeft className="h-4 w-4" />Phiếu cắt

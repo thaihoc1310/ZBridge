@@ -176,6 +176,13 @@ class EventResponse(BaseModel):
     created_at: datetime
 
 
+class ChangeNotice(BaseModel):
+    order_id: uuid.UUID
+    code: str
+    customer_name: str
+    events: list[EventResponse]
+
+
 class StopLine(BaseModel):
     id: uuid.UUID
     no: int

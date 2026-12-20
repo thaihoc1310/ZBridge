@@ -20,6 +20,7 @@ from app.core.permissions import (
 from app.db.database import get_db
 from app.models import User
 from app.schemas.cutting import (
+    ChangeNotice,
     ClaimRequest,
     CustomerOption,
     EventResponse,
@@ -148,6 +149,13 @@ async def stop_requests(
     return await service.list_stop_requests(db, actor)
 
 
+@router.get("/change-notices", response_model=list[ChangeNotice])
+async def change_notices(
+    db: AsyncSession = Depends(get_db), actor: User = Depends(can_work)
+) -> list[ChangeNotice]:
+    return await service.list_change_notices(db, actor)
+
+
 @router.post("/orders", response_model=OrderResponse)
 async def create_order(
     body: OrderCreate,
@@ -243,6 +251,14 @@ async def unassign(
     actor: User = Depends(can_write),
 ) -> OrderResponse:
     return _out(await service.unassign_line(db, actor, order_id, line_id), actor)
+
+
+@router.post("/orders/{order_id}/acknowledge-changes", status_code=status.HTTP_204_NO_CONTENT)
+async def acknowledge_changes(
+    order_id: uuid.UUID, db: AsyncSession = Depends(get_db), actor: User = Depends(can_work)
+) -> Response:
+    await service.acknowledge_changes(db, actor, order_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.post("/orders/{order_id}/acknowledge-recall", status_code=status.HTTP_204_NO_CONTENT)
