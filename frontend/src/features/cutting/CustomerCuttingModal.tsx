@@ -68,10 +68,10 @@ function Orders({ customerId }: { customerId: string }) {
   return (
     <div>
       <div className="flex flex-wrap items-center gap-3 border-b border-border">
-        <div role="tablist" className="mr-auto flex gap-1">
+        <div role="tablist" className="mr-auto flex gap-6">
           {TABS.map((item) => (
             <button key={item.id} role="tab" aria-selected={tab === item.id} onClick={() => { setTab(item.id); setPage(1); }}
-              className={cn("-mb-px inline-flex min-h-11 items-center gap-2 whitespace-nowrap border-b-2 px-3 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent",
+              className={cn("-mb-px inline-flex min-h-11 items-center gap-2 whitespace-nowrap border-b-2 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent",
                 tab === item.id ? "border-accent text-foreground" : "border-transparent text-muted-foreground hover:text-foreground")}>
               {item.label}{counts[item.id] !== undefined && <span className={cn("min-w-5 rounded-full px-1.5 text-center text-xs leading-5 tabular-nums", tab === item.id ? "bg-accent text-white" : "bg-muted text-muted-foreground")}>{counts[item.id]}</span>}
             </button>

@@ -204,13 +204,13 @@ function Board() {
       <StopBanners requests={stops.data ?? []} />
 
       <section aria-label="Danh sách phiếu cắt">
-        <div role="tablist" className="relative mb-4 flex gap-1 overflow-x-auto overflow-y-hidden [scrollbar-width:none] after:absolute after:inset-x-0 after:bottom-0 after:h-px after:bg-border [&::-webkit-scrollbar]:hidden">
+        <div role="tablist" className="relative mb-4 flex gap-6 overflow-x-auto overflow-y-hidden [scrollbar-width:none] after:absolute after:inset-x-0 after:bottom-0 after:h-px after:bg-border [&::-webkit-scrollbar]:hidden">
           {tabs.map((item) => {
             const count = item.id === "open" ? data?.tab_counts.open : item.id === "mine" ? data?.tab_counts.mine : undefined;
             const active = tab === item.id;
             return (
               <button key={item.id} role="tab" aria-selected={active} onClick={() => patch({ tab: item.id === "open" ? null : item.id })}
-                className={cn("relative z-10 inline-flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-3.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent",
+                className={cn("relative z-10 inline-flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap border-b-2 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent",
                   active ? "border-accent text-foreground" : "border-transparent text-muted-foreground hover:text-foreground")}>
                 {item.label}
                 {!!count && <span className={cn("min-w-5 rounded-full px-1.5 text-center text-xs leading-5 tabular-nums", active ? "bg-accent text-white" : "bg-muted text-muted-foreground")}>{count}</span>}
