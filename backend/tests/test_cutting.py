@@ -774,3 +774,68 @@ async def test_holder_is_told_about_edits_until_acknowledged(world) -> None:
     claim = {"line_ids": [a], "content_version": again["content_version"]}
     assert (await w.c1.post(f"{base}/claim", json=claim)).status_code == 200
     assert (await w.c1.get("/api/cutting/change-notices")).json() == []
+
+
+async def test_review_fixes_stale_done_ack_until_and_files_kept(world) -> None:
+    w = world
+    drawing = await upload(w.eng, "keep.dxf")
+    order = await make_order(
+        w, lines=[line(w, quantity=10), line(w, thickness=3)], files=[drawing["id"]]
+    )
+    base = f"/api/cutting/orders/{order['id']}"
+    a = order["lines"][0]["id"]
+    await w.c1.post(f"{base}/claim", json={"line_ids": [a]})
+    seen = (await w.c1.get(base)).json()
+
+    # E1: the cutter is shown it; E2 lands before they tap "Đã biết".
+    body = revise_body(seen)
+    body["lines"][0]["quantity"] = 20
+    body.pop("file_ids")  # left out = drawings unchanged
+    e1 = (await w.eng.post(f"{base}/revise", json=body)).json()
+    assert [f["name"] for f in e1["files"]] == ["keep.dxf"]
+    shown = (await w.c1.get("/api/cutting/change-notices")).json()[0]["events"]
+    body = revise_body(e1)
+    body["lines"][0]["quantity"] = 25
+    e2 = (await w.eng.post(f"{base}/revise", json=body)).json()
+    ack = await w.c1.post(f"{base}/acknowledge-changes", json={"until": shown[-1]["created_at"]})
+    assert ack.status_code == 204
+    left = (await w.c1.get("/api/cutting/change-notices")).json()
+    assert [e["data"]["lines_changed"][0]["changes"]["quantity"] for e in left[0]["events"]] == [
+        [20, 25]
+    ]
+
+    # Xong from a screen showing the old spec is refused; from the current one it sticks.
+    stale = await w.c1.post(
+        f"{base}/lines/{a}/complete", json={"content_version": seen["content_version"]}
+    )
+    await error(stale, 409, "ORDER_CHANGED")
+    fresh = await w.c1.post(
+        f"{base}/lines/{a}/complete", json={"content_version": e2["content_version"]}
+    )
+    assert fresh.status_code == 200 and fresh.json()["lines"][0]["status"] == "DONE"
+
+
+async def test_missing_drawing_alerts_and_staged_quota(world, monkeypatch) -> None:
+    w = world
+    import pathlib
+
+    from app.services import cutting_service
+
+    drawing = await upload(w.eng, "gone.dxf")
+    await make_order(w, files=[drawing["id"]])
+    for path in pathlib.Path(settings.cutting_files_dir).rglob("*"):
+        if path.is_file():
+            path.unlink()
+    missing = await w.eng.get(f"/api/cutting/files/{drawing['id']}/content")
+    await error(missing, 500, "CUTTING_FILE_MISSING")
+
+    monkeypatch.setattr(cutting_service, "STAGED_QUOTA_BYTES", 20)
+    await upload(w.eng, "a.dxf", body=b"x" * 15)
+    over = await w.eng.post("/api/cutting/files", params={"name": "b.dxf"}, content=b"x" * 10)
+    await error(over, 413, "FILE_TOO_LARGE")
+    await upload(w.eng, "c.dxf", body=b"x" * 5)
+    full = await w.eng.post("/api/cutting/files", params={"name": "d.dxf"}, content=b"x")
+    await error(full, 413, "STAGED_QUOTA")
+
+    long_key = await w.mgr.post("/api/cutting/materials", json={"name": "ß" * 60})
+    await error(long_key, 422, "INVALID_NAME")

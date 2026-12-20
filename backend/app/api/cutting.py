@@ -20,8 +20,10 @@ from app.core.permissions import (
 from app.db.database import get_db
 from app.models import User
 from app.schemas.cutting import (
+    AcknowledgeChanges,
     ChangeNotice,
     ClaimRequest,
+    CompleteRequest,
     CustomerOption,
     EventResponse,
     FileResponse,
@@ -227,10 +229,12 @@ async def release(
 async def complete(
     order_id: uuid.UUID,
     line_id: uuid.UUID,
+    body: CompleteRequest | None = None,
     db: AsyncSession = Depends(get_db),
     actor: User = Depends(can_work),
 ) -> OrderResponse:
-    return _out(await service.complete_line(db, actor, order_id, line_id), actor)
+    version = body.content_version if body else None
+    return _out(await service.complete_line(db, actor, order_id, line_id, version), actor)
 
 
 @router.post("/orders/{order_id}/lines/{line_id}/reopen", response_model=OrderResponse)
@@ -255,9 +259,12 @@ async def unassign(
 
 @router.post("/orders/{order_id}/acknowledge-changes", status_code=status.HTTP_204_NO_CONTENT)
 async def acknowledge_changes(
-    order_id: uuid.UUID, db: AsyncSession = Depends(get_db), actor: User = Depends(can_work)
+    order_id: uuid.UUID,
+    body: AcknowledgeChanges | None = None,
+    db: AsyncSession = Depends(get_db),
+    actor: User = Depends(can_work),
 ) -> Response:
-    await service.acknowledge_changes(db, actor, order_id)
+    await service.acknowledge_changes(db, actor, order_id, body.until if body else None)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

@@ -18,6 +18,10 @@ COMPOSE_FILE="${COMPOSE_FILE:-docker-compose.prod.yml}"
 ENV_FILE="${ENV_FILE:-.env.prod}"
 DEST="${1:-${BACKUP_DIR:-./backups}}"
 RETENTION_DAYS="${RETENTION_DAYS:-14}"
+# Drawings are archived whole once a day, so they get their own, shorter retention.
+CUTTING_RETENTION_DAYS="${CUTTING_RETENTION_DAYS:-7}"
+# The backups share the disk with Postgres, Redis and the Zalo outbox.
+DISK_ALERT_PERCENT="${DISK_ALERT_PERCENT:-85}"
 # Anything smaller means pg_dump failed rather than produced a small database.
 MIN_DUMP_BYTES="${MIN_DUMP_BYTES:-2000}"
 
@@ -34,13 +38,13 @@ read_env() {
 # Report through the backend so the alert path (dedup, Telegram) is the same one
 # the application uses. Never let alerting failures mask the backup failure.
 notify_failure() {
-  local message="$1"
-  compose exec -T backend python - "$message" <<'PY' || true
+  local message="$1" code="${2:-BACKUP_FAILED}" severity="${3:-CRITICAL}"
+  compose exec -T backend python - "$message" "$code" "$severity" <<'PY' || true
 import json, os, sys, urllib.request
 payload = json.dumps({
-    "code": "BACKUP_FAILED",
+    "code": sys.argv[2],
     "message": sys.argv[1],
-    "severity": "CRITICAL",
+    "severity": sys.argv[3],
     "context": {"Nguồn": "deploy/backup.sh"},
 }).encode()
 request = urllib.request.Request(
@@ -131,22 +135,36 @@ fi
 # ── Cutting drawings ─────────────────────────────────────────────────────────
 # A one-off backend container (the only service mounting the volume) works even
 # while the backend itself is down or restarting.
-# shortcut: full archive on every run; switch to an incremental copy once the
-# volume reaches a few GB, since every run keeps a whole copy for RETENTION_DAYS.
+# Drawings are write-once, so one whole archive a day is enough: taken by the
+# evening run (17:00+ VN) to cover the day's uploads, or by any run when none is
+# younger than a day (first install, or the evening run failed).
+# shortcut: whole-volume archive; switch to incremental once a daily copy gets slow.
 CUTTING="$DEST_ABS/cutting-files-$STAMP.tgz$SUFFIX"
-CUTTING_STATE=$(compose run --rm --no-deps -T backend sh -c \
-  'if [ -n "$(ls -A /data/cutting-files)" ]; then echo has; else echo empty; fi' 2>/dev/null \
-  || echo error)
-if [ "$CUTTING_STATE" = has ] && compose run --rm --no-deps -T backend sh -c \
-     'tar czf - --warning=no-file-changed -C /data/cutting-files .; [ $? -le 1 ]' \
-     | encrypt "$CUTTING"; then
-  log "cutting files archived ($(stat -c %s "$CUTTING") bytes)"
-elif [ "$CUTTING_STATE" = empty ]; then
-  log "chưa có bản vẽ phiếu cắt — bỏ qua"
+# Look back to today's 17:00 VN in the evening, else a whole day.
+VN_HHMM="$(TZ=Asia/Ho_Chi_Minh date +%H%M)"
+SINCE_17=$(( (10#${VN_HHMM:0:2} - 17) * 60 + 10#${VN_HHMM:2:2} ))
+WINDOW_MIN=$(( SINCE_17 >= 0 ? SINCE_17 + 1 : 1440 ))
+RECENT_CUTTING="$(find "$DEST_ABS" -maxdepth 1 -name 'cutting-files-*' ! -name '*.partial' -mmin "-$WINDOW_MIN" -print -quit)"
+if [ -n "$RECENT_CUTTING" ]; then
+  log "bản vẽ phiếu cắt đã có bản $(basename "$RECENT_CUTTING") — bỏ qua lượt này"
 else
-  rm -f "$CUTTING"
-  log "WARNING: không đọc được thư mục bản vẽ cắt — bỏ qua"
-  notify_failure "Backup bản vẽ phiếu cắt thất bại (backup database vẫn chạy tiếp)."
+  CUTTING_STATE=$(compose run --rm --no-deps -T backend sh -c \
+    'if [ -n "$(ls -A /data/cutting-files)" ]; then echo has; else echo empty; fi' 2>/dev/null \
+    || echo error)
+  # Written as .partial and renamed only after it lists cleanly, like the dump.
+  if [ "$CUTTING_STATE" = has ] && compose run --rm --no-deps -T backend sh -c \
+       'tar czf - --warning=no-file-changed -C /data/cutting-files .; [ $? -le 1 ]' \
+       | encrypt "$CUTTING.partial" \
+     && decrypt "$CUTTING.partial" | tar tzf - >/dev/null; then
+    mv "$CUTTING.partial" "$CUTTING"
+    log "cutting files archived and verified ($(stat -c %s "$CUTTING") bytes)"
+  elif [ "$CUTTING_STATE" = empty ]; then
+    log "chưa có bản vẽ phiếu cắt — bỏ qua"
+  else
+    rm -f "$CUTTING.partial"
+    log "WARNING: không đọc được thư mục bản vẽ cắt — bỏ qua"
+    notify_failure "Backup bản vẽ phiếu cắt thất bại (backup database vẫn chạy tiếp)."
+  fi
 fi
 
 # ── Off-site copy ────────────────────────────────────────────────────────────
@@ -164,6 +182,13 @@ else
   log "BACKUP_REMOTE trống — chỉ giữ bản local"
 fi
 
-find "$DEST_ABS" -type f \( -name 'postgres-*' -o -name 'zalo-session-*' -o -name 'cutting-files-*' \) \
+find "$DEST_ABS" -type f \( -name 'postgres-*' -o -name 'zalo-session-*' \) \
   -mtime "+$RETENTION_DAYS" -print -delete
-log "backup complete, giữ $RETENTION_DAYS ngày trong $DEST_ABS"
+find "$DEST_ABS" -type f -name 'cutting-files-*' -mtime "+$CUTTING_RETENTION_DAYS" -print -delete
+log "backup complete, giữ $RETENTION_DAYS ngày (bản vẽ $CUTTING_RETENTION_DAYS ngày) trong $DEST_ABS"
+
+USED_PERCENT="$(df --output=pcent "$DEST_ABS" | tail -1 | tr -dc 0-9)"
+if [ "${USED_PERCENT:-0}" -ge "$DISK_ALERT_PERCENT" ]; then
+  log "WARNING: ổ đĩa backup đã dùng ${USED_PERCENT}%"
+  notify_failure "Ổ đĩa chứa backup đã dùng ${USED_PERCENT}% (ngưỡng ${DISK_ALERT_PERCENT}%). Database, Redis và outbox Zalo dùng chung ổ này." DISK_LOW WARNING
+fi

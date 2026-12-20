@@ -45,7 +45,8 @@ class OrderRevise(BaseModel):
     customer_id: uuid.UUID | None = None
     due_at: datetime | None = None  # only applied when present in the body
     lines: list[LineInput] = Field(min_length=1, max_length=200)
-    file_ids: list[uuid.UUID] = Field(default_factory=list, max_length=100)
+    # None keeps the attached drawings: only an explicit list replaces them.
+    file_ids: list[uuid.UUID] | None = Field(default=None, max_length=100)
     reason: str | None = Field(default=None, max_length=1000)
 
     _aware = field_validator("due_at")(_require_aware)
@@ -54,6 +55,18 @@ class OrderRevise(BaseModel):
 class OrderRecall(BaseModel):
     expected_version: int
     reason: str | None = Field(default=None, max_length=1000)
+
+
+class CompleteRequest(BaseModel):
+    # The order's content_version on the cutter's screen; a newer edit refuses the Xong.
+    content_version: int | None = None
+
+
+class AcknowledgeChanges(BaseModel):
+    # created_at of the newest edit the cutter was shown; later edits stay unread.
+    until: datetime | None = None
+
+    _aware = field_validator("until")(_require_aware)
 
 
 class ClaimRequest(BaseModel):

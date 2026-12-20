@@ -5,6 +5,7 @@ cutters racing for one line serialise there and exactly one wins.
 """
 
 import hashlib
+import logging
 import os
 import re
 import unicodedata
@@ -20,6 +21,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.core.alerts import Severity
 from app.core.config import settings
 from app.core.errors import AppError
 from app.core.permissions import CUTTING_WRITE
@@ -58,6 +60,7 @@ from app.schemas.cutting import (
     StopRequest,
     TabCounts,
 )
+from app.services.alerting import report
 
 OPEN = CuttingLineStatus.OPEN
 CLAIMED = CuttingLineStatus.CLAIMED
@@ -73,6 +76,10 @@ _KINDS = {
     **dict.fromkeys(("png", "jpg", "jpeg", "webp", "gif"), "image"),
 }
 _ORDER_LOAD = (selectinload(CuttingOrder.lines), selectinload(CuttingOrder.files))
+
+logger = logging.getLogger(__name__)
+
+STAGED_QUOTA_BYTES = 1024 * 1024 * 1024
 
 
 def _utc(value: datetime | None) -> datetime | None:
@@ -249,10 +256,20 @@ def _snapshot(line: CuttingLine) -> dict:
 
 
 def _unlink(storage_key: str) -> None:
+    # Runs after the commit: a failure must not fail the request, only leave an orphan.
     try:
         (Path(settings.cutting_files_dir) / storage_key).unlink()
     except FileNotFoundError:
         pass
+    except OSError as exc:
+        logger.exception("cutting file unlink failed: %s", storage_key)
+        report(
+            "CUTTING_FILE_UNLINK_FAILED",
+            f"Không xóa được bản vẽ trên đĩa ({type(exc).__name__}); tệp mồ côi còn lại.",
+            severity=Severity.WARNING,
+            context={"storage_key": storage_key},
+            dedup_key="backend:CUTTING_FILE_UNLINK_FAILED",
+        )
 
 
 # ---------------------------------------------------------------- materials
@@ -274,6 +291,8 @@ async def _check_material_name(
     key = material_key(name)
     if not key:
         raise AppError("INVALID_NAME", "Tên chất liệu phải có chữ hoặc số.", 422)
+    if len(key) > 100:  # casefold can lengthen text past the column
+        raise AppError("INVALID_NAME", "Tên chất liệu quá dài.", 422)
     clash = await db.scalar(select(CuttingMaterial).where(CuttingMaterial.name_key == key))
     if clash is not None and clash.id != own_id:
         raise AppError("MATERIAL_EXISTS", f"Chất liệu “{clash.name}” đã có trong danh mục.", 409)
@@ -357,6 +376,20 @@ async def stage_upload(
     root = Path(settings.cutting_files_dir)
     root.mkdir(parents=True, exist_ok=True)
     limit = settings.cutting_max_file_mb * 1024 * 1024
+    staged = await db.scalar(
+        select(func.coalesce(func.sum(CuttingFile.size_bytes), 0)).where(
+            CuttingFile.order_id.is_(None), CuttingFile.uploaded_by_user_id == user.id
+        )
+    )
+    if staged + limit > STAGED_QUOTA_BYTES:
+        # Cap what one account can park on the shared disk before attaching it to an order.
+        limit = STAGED_QUOTA_BYTES - staged
+        if limit <= 0:
+            raise AppError(
+                "STAGED_QUOTA",
+                "Bạn đã tải lên quá nhiều tệp chưa gắn vào phiếu. Đăng phiếu hoặc chờ 24 giờ.",
+                413,
+            )
     tmp = root / f".tmp-{uuid.uuid4().hex}"
     digest, size = hashlib.sha256(), 0
     try:
@@ -408,9 +441,16 @@ async def open_file(db: AsyncSession, user: User, file_id: uuid.UUID) -> tuple[P
         order = await db.get(CuttingOrder, file.order_id)
         recalled = order is not None and order.status == CuttingOrderStatus.RECALLED
         visible = order is not None and (not recalled or CUTTING_WRITE in user.permission_codes)
-    path = Path(settings.cutting_files_dir) / file.storage_key if file else None
-    if not visible or path is None or not path.is_file():
+    if not visible or file is None:
         raise AppError("NOT_FOUND", "Không tìm thấy tệp.", 404)
+    path = Path(settings.cutting_files_dir) / file.storage_key
+    if not path.is_file():
+        # The row exists but the bytes are gone (volume lost or restored out of step): alert.
+        raise AppError(
+            "CUTTING_FILE_MISSING",
+            f"Bản vẽ {file.original_name} bị mất trên máy chủ. Hãy báo quản trị.",
+            500,
+        )
     return path, file.original_name
 
 
@@ -650,8 +690,8 @@ async def revise_order(
 
     customer_changed = body.customer_id is not None and body.customer_id != order.customer_id
     customer_name = await _customer(db, body.customer_id) if customer_changed else None
-    desired_files = list(dict.fromkeys(body.file_ids))
     attached = {file.id: file for file in order.files}
+    desired_files = list(dict.fromkeys(attached if body.file_ids is None else body.file_ids))
     # Drawings may change while cutting (holders see the new set); the customer may not.
     if customer_changed and any(line.status != OPEN for line in order.lines):
         raise AppError(
@@ -835,7 +875,11 @@ async def release_line(
 
 
 async def complete_line(
-    db: AsyncSession, user: User, order_id: uuid.UUID, line_id: uuid.UUID
+    db: AsyncSession,
+    user: User,
+    order_id: uuid.UUID,
+    line_id: uuid.UUID,
+    content_version: int | None = None,
 ) -> CuttingOrder:
     order = await _lock(db, order_id)
     if order.status == CuttingOrderStatus.RECALLED:
@@ -844,6 +888,15 @@ async def complete_line(
     if line.claimed_by_user_id != user.id:
         holder = f"do {line.claimed_by_name} giữ" if line.claimed_by_name else "chưa có người nhận"
         raise AppError("NOT_YOUR_LINE", f"Việc {line.no} {holder}.", 409)
+    if (
+        line.status == CLAIMED
+        and content_version is not None
+        and content_version != order.content_version
+    ):
+        # Claimed lines are editable: a Xong from a screen showing the old spec must not stick.
+        raise AppError(
+            "ORDER_CHANGED", "Kỹ thuật vừa sửa phiếu này. Xem lại số mới rồi bấm Xong lần nữa.", 409
+        )
     if line.status == CLAIMED:
         line.status, line.completed_at = DONE, _now()
         order.version += 1
@@ -975,12 +1028,15 @@ async def list_change_notices(db: AsyncSession, user: User) -> list[ChangeNotice
     return list(notices.values())
 
 
-async def acknowledge_changes(db: AsyncSession, user: User, order_id: uuid.UUID) -> None:
+async def acknowledge_changes(
+    db: AsyncSession, user: User, order_id: uuid.UUID, until: datetime | None = None
+) -> None:
     order = await _lock(db, order_id)
-    now = _now()
+    seen = min(_utc(until), _now()) if until else _now()
     for line in order.lines:
         if line.status == CLAIMED and line.claimed_by_user_id == user.id:
-            line.changes_seen_at = now
+            before = _utc(line.changes_seen_at or line.claimed_at)
+            line.changes_seen_at = max(before, seen) if before else seen
     await db.commit()
 
 
