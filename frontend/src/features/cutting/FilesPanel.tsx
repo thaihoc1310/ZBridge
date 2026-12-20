@@ -1,5 +1,6 @@
-import { Download, Eye, File as FileIcon, FileImage, FileText, Maximize2, PencilRuler, X } from "lucide-react";
+import { Download, Eye, File as FileIcon, FileImage, FileText, Maximize2, Minimize2, PencilRuler } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Button } from "../../components/ui/Button";
 import { cn } from "../../lib/cn";
 import { PERMISSIONS } from "../../lib/permissions";
@@ -50,20 +51,22 @@ function Overlay({ code, file, onClose }: { code: string; file: CuttingFile; onC
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, [onClose]);
-  return (
+  // Portal: the sticky files column is its own stacking context, so inline the app header would cover the close bar.
+  return createPortal(
     <div className="fixed inset-0 z-[60] flex flex-col bg-slate-950" role="dialog" aria-modal="true" aria-label={file.name}>
       <div className="flex min-h-14 items-center gap-3 border-b border-white/10 px-4 text-white">
         <span className="font-mono text-sm text-white/70">{code}</span>
         <span className="min-w-0 flex-1 truncate font-semibold">{file.name}</span>
         <a href={downloadUrl(file.id)} className="inline-flex h-11 items-center gap-2 rounded-xl px-3 text-sm font-semibold hover:bg-white/10"><Download className="h-4 w-4" />Tải về</a>
-        <button ref={closeBtn} type="button" onClick={onClose} aria-label="Đóng" className="flex h-11 w-11 items-center justify-center rounded-xl hover:bg-white/10"><X className="h-5 w-5" /></button>
+        <button ref={closeBtn} type="button" onClick={onClose} className="inline-flex h-11 items-center gap-2 rounded-xl border border-white/15 px-3 text-sm font-semibold hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"><Minimize2 className="h-4 w-4" />Thu nhỏ</button>
       </div>
       <div className="min-h-0 flex-1">
         {isCad(file)
           ? <Suspense fallback={<Loading />}><CadViewer file={file} fullscreen className="h-full rounded-none border-0" /></Suspense>
           : <BlobView file={file} />}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -74,12 +77,41 @@ export function FilesPanel({ code, files }: { code: string; files: CuttingFile[]
   const closeOverlay = useCallback(() => setOverlay(null), []);
   const preview = files.find((file) => file.id === previewId) ?? null;
 
+  // One previewed drawing (the usual case): its name sits in the header and the viewer toolbar has download, so no list row.
+  const single = files.length === 1 && preview;
+
   return (
     <section className="card p-4 sm:p-5">
-      <h3 className="mb-3 text-lg font-semibold">Bản vẽ <span className="text-sm font-medium text-muted-foreground">({files.length} tệp)</span></h3>
+      <div className="mb-3 flex items-baseline gap-3">
+        <h3 className="shrink-0 text-lg font-semibold">Bản vẽ{files.length > 1 && <span className="ml-1.5 text-sm font-medium text-muted-foreground">({files.length} tệp)</span>}</h3>
+        {single && <p className="min-w-0 flex-1 truncate text-right text-sm text-muted-foreground" title={preview.name}><span className="font-semibold text-foreground">{preview.name}</span> · {formatBytes(preview.size_bytes)}</p>}
+      </div>
       {files.length === 0 && <p className="rounded-xl border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">Phiếu này chưa có bản vẽ.</p>}
+      {!single && files.length > 0 && (
+        <ul className="mb-3 space-y-2">
+          {files.map((file) => {
+            const Icon = ICONS[file.kind];
+            const viewable = file.kind !== "other";
+            return (
+              <li key={file.id} className={cn("flex flex-wrap items-center gap-3 rounded-xl border border-border p-2.5", preview?.id === file.id && "border-accent/50 bg-accent-soft/40")}>
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-muted text-accent"><Icon className="h-5 w-5" /></span>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-semibold" title={file.name}>{file.name}</p>
+                  <p className="text-xs text-muted-foreground">{formatBytes(file.size_bytes)}</p>
+                </div>
+                {viewable && (
+                  <Button variant="secondary" className="min-h-11" onClick={() => (isCad(file) ? setPreviewId(file.id) : setOverlay(file))}>
+                    <Eye className="h-4 w-4" />{isCad(file) && file.size_bytes > AUTO_PREVIEW_MAX && preview?.id !== file.id ? "Xem bản vẽ" : "Xem"}
+                  </Button>
+                )}
+                <a href={downloadUrl(file.id)} className={linkButton.ghost}><Download className="h-4 w-4" />Tải về</a>
+              </li>
+            );
+          })}
+        </ul>
+      )}
       {preview ? (
-        <div className="relative mb-3">
+        <div className="relative">
           <Suspense fallback={<div className="aspect-video max-h-[420px] w-full rounded-xl bg-[#0b1220] portrait:aspect-[4/3] portrait:max-h-[60vh] xl:aspect-[4/3] xl:max-h-[calc(100vh-20rem)]"><Loading /></div>}>
             <CadViewer key={preview.id} file={preview} className="aspect-video max-h-[420px] w-full portrait:aspect-[4/3] portrait:max-h-[60vh] xl:aspect-[4/3] xl:max-h-[calc(100vh-20rem)]" />
           </Suspense>
@@ -88,27 +120,6 @@ export function FilesPanel({ code, files }: { code: string; files: CuttingFile[]
           </button>
         </div>
       ) : null}
-      <ul className="space-y-2">
-        {files.map((file) => {
-          const Icon = ICONS[file.kind];
-          const viewable = file.kind !== "other";
-          return (
-            <li key={file.id} className={cn("flex flex-wrap items-center gap-3 rounded-xl border border-border p-2.5", preview?.id === file.id && "border-accent/50 bg-accent-soft/40")}>
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-muted text-accent"><Icon className="h-5 w-5" /></span>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-semibold" title={file.name}>{file.name}</p>
-                <p className="text-xs text-muted-foreground">{formatBytes(file.size_bytes)}</p>
-              </div>
-              {viewable && (
-                <Button variant="secondary" className="min-h-11" onClick={() => (isCad(file) ? setPreviewId(file.id) : setOverlay(file))}>
-                  <Eye className="h-4 w-4" />{isCad(file) && file.size_bytes > AUTO_PREVIEW_MAX && preview?.id !== file.id ? "Xem bản vẽ" : "Xem"}
-                </Button>
-              )}
-              <a href={downloadUrl(file.id)} className={linkButton.ghost}><Download className="h-4 w-4" />Tải về</a>
-            </li>
-          );
-        })}
-      </ul>
       {overlay && <Overlay code={code} file={overlay} onClose={closeOverlay} />}
     </section>
   );

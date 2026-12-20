@@ -98,9 +98,9 @@ function Detail({ order, material, thickness, offline }: { order: CuttingOrder; 
         )}
       </header>
 
-      <div className="grid gap-4 xl:grid-cols-2 xl:items-start 2xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
-        <div className="min-w-0 space-y-4">
-          <section aria-label="Các việc cắt" className="space-y-3">
+      {/* Narrow: lines → drawings → history. Wide: lines + history left, drawings sticky on the right. */}
+      <div className="grid gap-4 xl:grid-cols-2 xl:grid-rows-[auto_1fr] xl:items-start 2xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+          <section aria-label="Các việc cắt" className="min-w-0 space-y-3 xl:col-start-1">
             {live && canWork && openLines.length >= 2 && (
               <Button variant="secondary" className="min-h-12 w-full justify-center sm:w-auto" disabled={busy} onClick={() => setConfirm({ kind: "claim-all" })}>Nhận tất cả {openLines.length} việc chưa ai nhận</Button>
             )}
@@ -111,13 +111,12 @@ function Detail({ order, material, thickness, offline }: { order: CuttingOrder; 
               ))}
             </ul>
           </section>
-          <History orderId={order.id} />
-        </div>
-        <div className="min-w-0 xl:sticky xl:top-20">
+        <div className="min-w-0 xl:sticky xl:top-20 xl:col-start-2 xl:row-span-2 xl:row-start-1">
           {order.status === "RECALLED" && !canWrite
             ? <p className="card p-5 text-sm text-muted-foreground">Phiếu đã thu hồi nên bản vẽ không còn xem được.</p>
             : <FilesPanel code={order.code} files={order.files} />}
         </div>
+        <div className="min-w-0 xl:col-start-1"><History orderId={order.id} /></div>
       </div>
 
       <Modal open={confirm?.kind === "release"} onClose={close} title={confirm?.kind === "release" ? `Trả việc ${confirm.line.no}?` : ""} description="Chỉ trả khi chưa cắt hình nào.">
