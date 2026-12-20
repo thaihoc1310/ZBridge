@@ -1,5 +1,5 @@
-import { ChevronLeft, ChevronRight, ClipboardList, Plus, Search, SearchX, Wifi, WifiOff, Layers, X } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ChevronDown, ChevronLeft, ChevronRight, ClipboardList, Plus, Search, SearchX, Wifi, WifiOff, Layers, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { PageHeader } from "../components/PageHeader";
 import { Button } from "../components/ui/Button";
@@ -31,25 +31,48 @@ function Chip({ active, onClick, children }: { active: boolean; onClick: () => v
   );
 }
 
-/** Horizontally scrollable row with a fade on the edges that still hide chips. */
-function ChipRow({ children }: { children: React.ReactNode }) {
-  const row = useRef<HTMLDivElement>(null);
-  const [edges, setEdges] = useState({ left: false, right: false });
-  const measure = () => {
-    const el = row.current;
-    if (!el) return;
-    const next = { left: el.scrollLeft > 4, right: el.scrollLeft + el.clientWidth < el.scrollWidth - 4 };
-    setEdges((prev) => (prev.left === next.left && prev.right === next.right ? prev : next));
-  };
-  useLayoutEffect(measure);
+type Option = { key: string; label: string; count: number; dot?: boolean };
+
+/** "Chất liệu ▾" style filter: a button showing the choice, opening a scrollable list with counts. */
+function FilterMenu({ label, options, value, onChange, grid, alignRight }: { label: string; options: Option[]; value: string; onChange: (key: string | null) => void; grid?: boolean; alignRight?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    window.addEventListener("resize", measure);
-    return () => window.removeEventListener("resize", measure);
-  }, []);
-  const mask = `linear-gradient(to right, ${edges.left ? "transparent, #000 28px" : "#000, #000"}, ${edges.right ? "#000 calc(100% - 28px), transparent" : "#000, #000"})`;
+    if (!open) return;
+    const away = (event: PointerEvent) => !box.current?.contains(event.target as Node) && setOpen(false);
+    const esc = (event: KeyboardEvent) => event.key === "Escape" && setOpen(false);
+    window.addEventListener("pointerdown", away);
+    window.addEventListener("keydown", esc);
+    return () => { window.removeEventListener("pointerdown", away); window.removeEventListener("keydown", esc); };
+  }, [open]);
+  const chosen = options.find((option) => option.key === value);
+  const pick = (key: string | null) => { onChange(key); setOpen(false); };
   return (
-    <div ref={row} onScroll={measure} style={{ maskImage: mask, WebkitMaskImage: mask }} className="app-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
-      {children}
+    <div ref={box} className="relative">
+      <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} aria-haspopup="listbox"
+        className={cn("inline-flex min-h-11 w-full items-center gap-2 rounded-lg border px-3.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:w-auto",
+          chosen ? "border-accent bg-accent-soft text-accent" : "border-border bg-card text-foreground hover:bg-muted")}>
+        {chosen?.dot && <MaterialDot name={chosen.label} />}
+        <span className="truncate">{chosen ? chosen.label : label}</span>
+        <ChevronDown className="ml-auto h-4 w-4 shrink-0 opacity-70" />
+      </button>
+      {open && (
+        <div role="listbox" aria-label={label} className={cn("app-scrollbar absolute top-full z-30 mt-2 max-h-80 overflow-y-auto rounded-xl border border-border bg-popover p-1.5 shadow-lg",
+          alignRight ? "right-0 sm:left-0 sm:right-auto" : "left-0", grid ? "grid w-72 grid-cols-3 gap-1" : "w-64")}>
+          <button type="button" role="option" aria-selected={!value} onClick={() => pick(null)}
+            className={cn("flex min-h-10 w-full items-center rounded-lg px-2.5 text-left text-sm font-semibold transition-colors", grid && "col-span-3", !value ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-muted")}>Tất cả</button>
+          {options.length === 0 && <p className="px-3 py-2 text-sm text-muted-foreground">Không có lựa chọn</p>}
+          {options.map((option) => (
+            <button key={option.key} type="button" role="option" aria-selected={option.key === value} onClick={() => pick(option.key === value ? null : option.key)}
+              className={cn("flex min-h-10 w-full items-center gap-2 rounded-lg px-2.5 text-left text-sm font-medium tabular-nums transition-colors",
+                grid && "justify-center", option.key === value ? "bg-accent text-white" : "text-foreground hover:bg-muted")}>
+              {option.dot && <MaterialDot name={option.label} />}
+              <span className="truncate">{option.label}</span>
+              <span className={cn("text-xs", !grid && "ml-auto", option.key === value ? "text-white/80" : "text-muted-foreground")}>{option.count}</span>
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -116,7 +139,6 @@ function Board() {
 
   const clearFilters = () => { setSearch(""); patch({ material: null, thickness: null, customer: null, q: null }); };
   const tabs = TABS.filter((item) => item.id !== "mine" || canWork);
-  const hasChips = materialShown.length > 0 || thicknessShown.length > 0 || filtered;
   // The material/thickness filter travels along so the detail page can highlight the matching việc.
   const detailPath = (order: CuttingOrder) => {
     const keep = new URLSearchParams();
@@ -164,17 +186,14 @@ function Board() {
             <input value={search} onChange={(event) => setSearch(event.target.value)} maxLength={255} className="field pl-11" placeholder="Tìm mã phiếu, khách hàng, tên tệp" aria-label="Tìm phiếu cắt" />
             {search && <button type="button" onClick={() => setSearch("")} className="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg p-1 text-muted-foreground hover:bg-muted" aria-label="Xóa tìm kiếm"><X className="h-4 w-4" /></button>}
           </div>
-          {hasChips && (
-            <div className="min-w-0 flex-1">
-              <ChipRow>
-                {customer && <Chip active onClick={() => patch({ customer: null })}>Khách: {data?.items[0]?.customer.name ?? "đã chọn"}<X className="h-3.5 w-3.5" /></Chip>}
-                {materialShown.map((item) => <Chip key={item.id} active={material === item.id} onClick={() => patch({ material: material === item.id ? null : item.id })}><MaterialDot name={item.name} />{item.name}<span className="opacity-70">{item.count}</span></Chip>)}
-                {materialShown.length > 0 && thicknessShown.length > 0 && <span className="mx-1 w-px shrink-0 self-stretch bg-border" aria-hidden />}
-                {thicknessShown.map((item) => <Chip key={item.value} active={thickness === String(item.value)} onClick={() => patch({ thickness: thickness === String(item.value) ? null : String(item.value) })}><span className="font-semibold tabular-nums">{formatMm(item.value)}</span><span className="opacity-70">{item.count}</span></Chip>)}
-                {filtered && <button type="button" onClick={clearFilters} className="min-h-10 shrink-0 px-2 text-sm font-semibold text-accent hover:underline">Xóa lọc</button>}
-              </ChipRow>
-            </div>
-          )}
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
+            <FilterMenu label="Chất liệu" value={material} onChange={(key) => patch({ material: key })}
+              options={materialShown.map((item) => ({ key: item.id, label: item.name, count: item.count, dot: true }))} />
+            <FilterMenu label="Độ dày" value={thickness} grid alignRight onChange={(key) => patch({ thickness: key })}
+              options={[...thicknessShown].sort((x, y) => x.value - y.value).map((item) => ({ key: String(item.value), label: formatMm(item.value), count: item.count }))} />
+            {customer && <Chip active onClick={() => patch({ customer: null })}>Khách: {data?.items[0]?.customer.name ?? "đã chọn"}<X className="h-3.5 w-3.5" /></Chip>}
+            {filtered && <button type="button" onClick={clearFilters} className="min-h-11 px-2 text-sm font-semibold text-accent hover:underline">Xóa lọc</button>}
+          </div>
         </div>
 
         {orders.isLoading ? (
