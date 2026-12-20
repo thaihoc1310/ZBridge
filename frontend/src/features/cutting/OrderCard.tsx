@@ -13,7 +13,7 @@ export function OrderCard({ order, selected, onSelect }: { order: CuttingOrder; 
       onClick={onSelect}
       aria-current={selected ? "true" : undefined}
       className={cn(
-        "group relative flex h-full w-full flex-col items-stretch justify-start rounded-2xl border bg-card p-4 text-left shadow-card transition focus:outline-none focus:ring-2 focus:ring-accent",
+        "group relative flex h-full w-full flex-col items-stretch justify-start rounded-2xl border bg-card p-4 text-left shadow-card transition focus:outline-none focus-visible:ring-2 focus-visible:ring-accent",
         selected ? "border-accent ring-2 ring-accent/30" : "border-border hover:border-accent/40",
       )}
     >

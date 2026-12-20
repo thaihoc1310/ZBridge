@@ -23,7 +23,7 @@ const TABS: { id: Tab; label: string }[] = [
 function Chip({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
     <button type="button" onClick={onClick} aria-pressed={active}
-      className={cn("inline-flex min-h-10 shrink-0 items-center gap-2 rounded-full border px-3.5 text-sm font-semibold tabular-nums transition focus:outline-none focus:ring-2 focus:ring-accent",
+      className={cn("inline-flex min-h-10 shrink-0 items-center gap-2 rounded-full border px-3.5 text-sm font-semibold tabular-nums transition focus:outline-none focus-visible:ring-2 focus-visible:ring-accent",
         active ? "border-accent bg-accent text-white" : "border-border bg-card text-foreground hover:border-accent/40")}>
       {children}
     </button>
@@ -152,7 +152,7 @@ function Board() {
               const count = item.id === "open" ? data?.tab_counts.open : item.id === "mine" ? data?.tab_counts.mine : undefined;
               return (
                 <button key={item.id} role="tab" aria-selected={tab === item.id} onClick={() => patch({ tab: item.id === "open" ? null : item.id })}
-                  className={cn("flex min-h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[13px] font-semibold leading-tight transition focus:outline-none focus:ring-2 focus:ring-accent",
+                  className={cn("flex min-h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[13px] font-semibold leading-tight transition focus:outline-none focus-visible:ring-2 focus-visible:ring-accent",
                     tab === item.id ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>
                   <span className="max-w-full truncate">{item.label}</span>
                   {count !== undefined && <span className={cn("min-w-5 rounded-full px-1.5 text-[11px] leading-5 tabular-nums", tab === item.id ? "bg-accent text-white" : "bg-border")}>{count}</span>}

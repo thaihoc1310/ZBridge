@@ -62,7 +62,7 @@ function Detail({ order, material, thickness, offline, onBack }: { order: Cuttin
   return (
     <div className="grid gap-4 min-[1700px]:grid-cols-2 min-[1700px]:items-start">
       <div className="min-w-0 space-y-4">
-        <button type="button" onClick={onBack} className="inline-flex min-h-11 items-center gap-2 rounded-xl pr-3 text-sm font-semibold text-muted-foreground hover:text-accent focus:outline-none focus:ring-2 focus:ring-accent xl:hidden">
+        <button type="button" onClick={onBack} className="inline-flex min-h-11 items-center gap-2 rounded-xl pr-3 text-sm font-semibold text-muted-foreground hover:text-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent xl:hidden">
           <ArrowLeft className="h-4 w-4" />Danh sách
         </button>
 

@@ -50,7 +50,7 @@ export function UploadZone({ uploads, onAdd, onRemove, onRetry, disabled }: {
         >
           <UploadCloud className="h-8 w-8 text-accent" />
           <p className="text-sm font-medium">Kéo thả bản vẽ vào đây (DXF, DWG, PDF, ảnh…)</p>
-          <button type="button" onClick={() => input.current?.click()} className="min-h-11 rounded-xl border border-border bg-card px-5 text-sm font-semibold hover:border-accent/40 focus:outline-none focus:ring-2 focus:ring-accent">Chọn tệp</button>
+          <button type="button" onClick={() => input.current?.click()} className="min-h-11 rounded-xl border border-border bg-card px-5 text-sm font-semibold hover:border-accent/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent">Chọn tệp</button>
           <input ref={input} type="file" multiple hidden onChange={(event) => { onAdd([...(event.target.files ?? [])]); event.target.value = ""; }} />
         </div>
       )}

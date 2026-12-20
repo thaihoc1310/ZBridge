@@ -96,7 +96,7 @@ export function CadViewer({ file, onClose, className, fullscreen }: { file: Cutt
       return { ...layer, on: !layer.on };
     }));
   };
-  const tool = "inline-flex h-11 min-w-11 items-center justify-center gap-2 rounded-xl border border-white/15 bg-black/45 px-3 text-sm font-semibold text-white backdrop-blur transition hover:bg-black/65 focus:outline-none focus:ring-2 focus:ring-accent";
+  const tool = "inline-flex h-11 min-w-11 items-center justify-center gap-2 rounded-xl border border-white/15 bg-black/45 px-3 text-sm font-semibold text-white backdrop-blur transition hover:bg-black/65 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent";
 
   return (
     <div className={cn("relative overflow-hidden rounded-2xl border border-border bg-[#0b1220]", className)}>

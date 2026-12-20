@@ -29,7 +29,7 @@ function Row({ order }: { order: CuttingOrder }) {
   const { lines_done, lines_total } = order.progress;
   return (
     <li>
-      <Link to={`/cutting?order=${order.id}`} className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-border p-3.5 transition hover:border-accent/40 hover:bg-muted/40 focus:outline-none focus:ring-2 focus:ring-accent">
+      <Link to={`/cutting?order=${order.id}`} className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-border p-3.5 transition hover:border-accent/40 hover:bg-muted/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent">
         <span className="font-mono text-sm font-semibold text-accent">{order.code}</span>
         <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 text-sm font-medium">
           {shown.map((line) => <span key={line.id} className="inline-flex items-center gap-1.5"><MaterialDot name={line.material_name} />{line.material_name} · <span className="font-semibold tabular-nums">{formatMm(line.thickness_mm)}</span> × {line.quantity}</span>)}
@@ -70,7 +70,7 @@ function Section({ customerId }: { customerId: string }) {
       <div role="tablist" className="mt-5 inline-flex gap-1 rounded-2xl bg-muted p-1">
         {TABS.map((item) => (
           <button key={item.id} role="tab" aria-selected={tab === item.id} onClick={() => { setTab(item.id); setPage(1); }}
-            className={cn("flex min-h-10 items-center gap-1.5 rounded-xl px-3.5 text-sm font-semibold transition focus:outline-none focus:ring-2 focus:ring-accent", tab === item.id ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>
+            className={cn("flex min-h-10 items-center gap-1.5 rounded-xl px-3.5 text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-accent", tab === item.id ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>
             {item.label}{counts[item.id] !== undefined && <span className="text-xs tabular-nums opacity-70">{counts[item.id]}</span>}
           </button>
         ))}

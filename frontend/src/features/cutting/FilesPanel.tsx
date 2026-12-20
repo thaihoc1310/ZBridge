@@ -83,7 +83,7 @@ export function FilesPanel({ code, files }: { code: string; files: CuttingFile[]
           <Suspense fallback={<div className="aspect-video max-h-[420px] w-full rounded-2xl bg-[#0b1220] min-[1700px]:aspect-[4/3] min-[1700px]:max-h-[560px] portrait:aspect-[4/3] portrait:max-h-[60vh]"><Loading /></div>}>
             <CadViewer key={preview.id} file={preview} className="aspect-video max-h-[420px] w-full min-[1700px]:aspect-[4/3] min-[1700px]:max-h-[560px] portrait:aspect-[4/3] portrait:max-h-[60vh]" />
           </Suspense>
-          <button type="button" onClick={() => setOverlay(preview)} className="absolute bottom-3 right-3 inline-flex h-11 items-center gap-2 rounded-xl border border-white/15 bg-black/55 px-3 text-sm font-semibold text-white backdrop-blur hover:bg-black/75 focus:outline-none focus:ring-2 focus:ring-accent">
+          <button type="button" onClick={() => setOverlay(preview)} className="absolute bottom-3 right-3 inline-flex h-11 items-center gap-2 rounded-xl border border-white/15 bg-black/55 px-3 text-sm font-semibold text-white backdrop-blur hover:bg-black/75 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent">
             <Maximize2 className="h-4 w-4" />Phóng to
           </button>
         </div>

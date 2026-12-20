@@ -55,7 +55,7 @@ export function History({ orderId }: { orderId: string }) {
   const events = useEvents(orderId, open);
   return (
     <section className="card">
-      <button type="button" onClick={() => setOpen((value) => !value)} aria-expanded={open} className="flex min-h-14 w-full items-center gap-3 rounded-2xl px-5 text-left text-lg font-semibold focus:outline-none focus:ring-2 focus:ring-accent">
+      <button type="button" onClick={() => setOpen((value) => !value)} aria-expanded={open} className="flex min-h-14 w-full items-center gap-3 rounded-2xl px-5 text-left text-lg font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-accent">
         <HistoryIcon className="h-5 w-5 text-accent" />Lịch sử
         <ChevronDown className={cn("ml-auto h-5 w-5 text-muted-foreground transition", open && "rotate-180")} />
       </button>

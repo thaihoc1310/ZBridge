@@ -55,7 +55,7 @@ export function LineRow({ line, orderStatus, canWork, canWrite, blocked, pending
           <>
             <Button variant="secondary" className="min-h-12 px-5" disabled={lock} onClick={() => handlers.release(line)}>Trả</Button>
             <button type="button" disabled={lock} onClick={() => handlers.complete(line)}
-              className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-8 text-base font-bold text-white shadow-sm transition hover:bg-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2 focus:ring-offset-background active:scale-[.98] disabled:opacity-50 sm:flex-none">
+              className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-8 text-base font-bold text-white shadow-sm transition hover:bg-emerald-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 focus-visible:ring-offset-background active:scale-[.98] disabled:opacity-50 sm:flex-none">
               <Check className="h-5 w-5" />Xong
             </button>
           </>
