@@ -74,7 +74,7 @@ function FilterPanel({ materials, thicknesses, picked, onChange }: {
         {count > 0 && <span className="min-w-5 rounded-full bg-accent px-1.5 text-center text-xs leading-5 text-white tabular-nums">{count}</span>}
       </Button>
       {open && (
-        <div role="dialog" aria-label="Bộ lọc" className="absolute left-0 top-full z-30 mt-2 w-[min(640px,calc(100vw-2rem))] rounded-xl border border-border bg-popover p-4 shadow-lg sm:p-5">
+        <div role="dialog" aria-label="Bộ lọc" className="absolute right-0 top-full z-30 mt-2 w-[min(640px,calc(100vw-2rem))] rounded-xl border border-border bg-popover p-4 shadow-lg sm:p-5">
           {heading("Chất liệu", picked.material.length > 0, () => onChange({ ...picked, material: [] }))}
           {materials.length === 0 ? <p className="text-sm text-muted-foreground">Không có việc nào đang mở.</p> : (
             <div className="app-scrollbar grid max-h-56 grid-cols-2 gap-1.5 overflow-y-auto sm:grid-cols-3">
@@ -204,34 +204,39 @@ function Board() {
       <StopBanners requests={stops.data ?? []} />
 
       <section aria-label="Danh sách phiếu cắt">
-        <div role="tablist" className="relative mb-4 flex gap-6 overflow-x-auto overflow-y-hidden [scrollbar-width:none] after:absolute after:inset-x-0 after:bottom-0 after:h-px after:bg-border [&::-webkit-scrollbar]:hidden">
-          {tabs.map((item) => {
-            const count = item.id === "open" ? data?.tab_counts.open : item.id === "mine" ? data?.tab_counts.mine : undefined;
-            const active = tab === item.id;
-            return (
-              <button key={item.id} role="tab" aria-selected={active} onClick={() => patch({ tab: item.id === "open" ? null : item.id })}
-                className={cn("relative z-10 inline-flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap border-b-2 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent",
-                  active ? "border-accent text-foreground" : "border-transparent text-muted-foreground hover:text-foreground")}>
-                {item.label}
-                {!!count && <span className={cn("min-w-5 rounded-full px-1.5 text-center text-xs leading-5 tabular-nums", active ? "bg-accent text-white" : "bg-muted text-muted-foreground")}>{count}</span>}
-              </button>
-            );
-          })}
-        </div>
-        <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center">
-          <div className="relative w-full lg:max-w-md lg:shrink-0">
-            <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <input value={search} onChange={(event) => setSearch(event.target.value)} maxLength={255} className="field pl-11" placeholder="Tìm mã phiếu, khách hàng, tên tệp" aria-label="Tìm phiếu cắt" />
-            {search && <button type="button" onClick={() => setSearch("")} className="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg p-1 text-muted-foreground hover:bg-muted" aria-label="Xóa tìm kiếm"><X className="h-4 w-4" /></button>}
+        {/* Wide screens: tabs left, search + filter right on one baseline. Narrow: search row on top, tabs below. */}
+        <div className="mb-4 flex flex-col-reverse gap-3 lg:flex-row lg:items-end lg:justify-between lg:gap-6 lg:border-b lg:border-border">
+          <div role="tablist" className="relative flex gap-6 overflow-x-auto overflow-y-hidden [scrollbar-width:none] after:absolute after:inset-x-0 after:bottom-0 after:h-px after:bg-border lg:after:hidden [&::-webkit-scrollbar]:hidden">
+            {tabs.map((item) => {
+              const count = item.id === "open" ? data?.tab_counts.open : item.id === "mine" ? data?.tab_counts.mine : undefined;
+              const active = tab === item.id;
+              return (
+                <button key={item.id} role="tab" aria-selected={active} onClick={() => patch({ tab: item.id === "open" ? null : item.id })}
+                  className={cn("relative z-10 inline-flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap border-b-2 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent",
+                    active ? "border-accent text-foreground" : "border-transparent text-muted-foreground hover:text-foreground")}>
+                  {item.label}
+                  {!!count && <span className={cn("min-w-5 rounded-full px-1.5 text-center text-xs leading-5 tabular-nums", active ? "bg-accent text-white" : "bg-muted text-muted-foreground")}>{count}</span>}
+                </button>
+              );
+            })}
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-2 lg:pb-2.5">
+            <div className="relative min-w-0 flex-1 lg:w-80 lg:flex-none xl:w-96">
+              <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <input value={search} onChange={(event) => setSearch(event.target.value)} maxLength={255} className="field pl-11" placeholder="Tìm mã phiếu, khách hàng, tên tệp" aria-label="Tìm phiếu cắt" />
+              {search && <button type="button" onClick={() => setSearch("")} className="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg p-1 text-muted-foreground hover:bg-muted" aria-label="Xóa tìm kiếm"><X className="h-4 w-4" /></button>}
+            </div>
             <FilterPanel materials={materialFacets} thicknesses={thicknessFacets} picked={{ material: pickedMaterials, thickness: pickedThicknesses }} onChange={setPicked} />
+          </div>
+        </div>
+        {filtered && (
+          <div className="-mt-1 mb-4 flex flex-wrap items-center gap-2">
             {pickedMaterials.map((id) => <Chip key={id} label={label(materialFacets, id)} onRemove={() => setPicked({ material: toggle(pickedMaterials, id), thickness: pickedThicknesses })}><MaterialDot name={label(materialFacets, id)} />{label(materialFacets, id)}</Chip>)}
             {pickedThicknesses.map((key) => <Chip key={key} label={label(thicknessFacets, key)} onRemove={() => setPicked({ material: pickedMaterials, thickness: toggle(pickedThicknesses, key) })}>{label(thicknessFacets, key)}</Chip>)}
             {customer && <Chip label="khách hàng" onRemove={() => patch({ customer: null })}>Khách: {data?.items[0]?.customer.name ?? "đã chọn"}</Chip>}
             {filtered && <button type="button" onClick={clearFilters} className="min-h-9 px-2 text-sm font-semibold text-accent hover:underline">Xóa lọc</button>}
           </div>
-        </div>
+        )}
 
         {orders.isLoading ? (
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{[0, 1, 2, 3].map((key) => <div key={key} className="h-36 animate-pulse rounded-xl bg-muted" />)}</div>
