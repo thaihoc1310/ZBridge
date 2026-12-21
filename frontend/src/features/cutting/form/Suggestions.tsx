@@ -66,7 +66,7 @@ export function Suggestions({ items, materials, canManage, onApply, onSkip, onCr
       <div className="min-h-0 overflow-hidden">
         <div className="rounded-xl border border-info-border bg-info-bg p-4">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <p className="flex min-w-0 flex-1 items-center gap-2 font-semibold text-info-fg"><Sparkles className="h-4 w-4 shrink-0" />Bản vẽ có {pending.length} việc — kiểm tra rồi thêm vào phiếu</p>
+            <p className="flex min-w-0 flex-1 items-center gap-2 font-semibold text-info-fg"><Sparkles className="h-4 w-4 shrink-0" />Bản vẽ có {pending.length} việc gợi ý - Tham khảo</p>
             <Button disabled={!pending.length} onClick={() => leave(pending, (picked) => onApply(picked, true))}>Thêm tất cả</Button>
           </div>
           <ul className="mt-2">

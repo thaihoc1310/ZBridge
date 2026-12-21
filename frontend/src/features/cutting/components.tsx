@@ -48,10 +48,10 @@ export function DuePill({ order, className }: { order: Pick<CuttingOrder, "due_o
   );
 }
 
-export const PRIORITIES: { value: Priority; label: string; hint: string }[] = [
-  { value: 0, label: "Thường", hint: "Cắt theo hạn" },
-  { value: 1, label: "Ưu tiên", hint: "Khách quan trọng, xếp trước phiếu thường" },
-  { value: 2, label: "Gấp", hint: "Cắt ngay, luôn đứng đầu danh sách" },
+export const PRIORITIES: { value: Priority; label: string }[] = [
+  { value: 0, label: "Thường" },
+  { value: 1, label: "Ưu tiên" },
+  { value: 2, label: "Gấp" },
 ];
 
 /** Nothing for "Thường": only raised priorities get a pill. */

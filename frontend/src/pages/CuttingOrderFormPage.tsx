@@ -179,7 +179,6 @@ function Form({ order, source, onReload }: { order?: CuttingOrder; source?: Cutt
   // A customer id that is not among the loaded options (e.g. from ?customer=) counts as unselected.
   const customerPicked = Boolean(customerName);
   const walkInOption = walkInName ? { value: WALK_IN, label: walkInName, tag: "Khách lẻ" } : undefined;
-  const priorityHint = PRIORITIES[priority].hint;
   const verb = order ? "Lưu thay đổi" : "Đăng phiếu";
   const blocker = files.uploading ? "Đang tải tệp lên…" : "";
   const actions = (
@@ -214,7 +213,7 @@ function Form({ order, source, onReload }: { order?: CuttingOrder; source?: Cutt
                 {showErrors && !orderedOn && <p className="mt-1 text-xs font-medium text-danger-fg">Chọn ngày đặt hàng</p>}
               </div>
               <div>
-                <label className="mb-1.5 block text-sm font-medium" htmlFor="due-date">Hạn</label>
+                <label className="mb-1.5 block text-sm font-medium" htmlFor="due-date">Hạn <span className="font-normal text-muted-foreground">(không bắt buộc)</span></label>
                 <input id="due-date" type="date" className="field min-h-12" value={due} onChange={(event) => setDue(event.target.value)} />
                 <div className="mt-2 flex flex-wrap gap-2">
                   {([["Hôm nay", 0], ["Ngày mai", 1]] as const).map(([label, days]) => (
@@ -231,7 +230,6 @@ function Form({ order, source, onReload }: { order?: CuttingOrder; source?: Cutt
                       className={cn("min-h-10 rounded-lg text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent", priority === item.value ? ["bg-accent-soft text-accent ring-accent/40", "bg-warning-bg text-warning-fg ring-warning-border", "bg-danger-bg text-danger-fg ring-danger-border"][item.value] + " ring-1 ring-inset" : "text-muted-foreground hover:bg-muted hover:text-foreground")}>{item.label}</button>
                   ))}
                 </div>
-                <p className="mt-2 text-sm text-muted-foreground">{priorityHint}</p>
               </div>
               <div className="sm:col-span-2">
                 <label className="mb-1.5 block text-sm font-medium" htmlFor="order-note">Ghi chú phiếu <span className="font-normal text-muted-foreground">(không bắt buộc)</span></label>
