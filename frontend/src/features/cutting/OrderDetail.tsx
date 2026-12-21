@@ -86,10 +86,6 @@ function Detail({ order, material, thickness, offline }: { order: CuttingOrder; 
           <span className="font-normal text-muted-foreground"> · {formatDay(order.ordered_on, true)}</span>
           {order.customer.id === null && <span className="ml-2.5 inline-block rounded-full bg-muted px-2.5 py-1 align-middle text-xs font-semibold text-muted-foreground">Khách lẻ</span>}
         </h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {order.created_by.name} lập · {formatDate(order.created_at)}
-          {order.due_on && <> · hạn {formatDay(order.due_on, true)}</>}
-        </p>
         {order.note && <p className="mt-3 flex max-w-3xl items-start gap-2 whitespace-pre-wrap break-words text-[15px] leading-relaxed"><StickyNote className="mt-0.5 h-4 w-4 shrink-0 text-warning-fg" />{order.note}</p>}
         <div className="mt-3 flex max-w-2xl items-center gap-3">
           <ProgressBar done={order.progress.lines_done} total={order.progress.lines_total} className="h-2 flex-1" />
