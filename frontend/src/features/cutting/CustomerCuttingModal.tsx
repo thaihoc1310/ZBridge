@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
+import { ArrowRight, Check, ChevronDown, ChevronLeft, ChevronRight, Plus, StickyNote } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { api, queryString } from "../../api/client";
@@ -9,8 +9,8 @@ import { cn } from "../../lib/cn";
 import { formatDate } from "../../lib/format";
 import { PERMISSIONS } from "../../lib/permissions";
 import { usePermissions } from "../../lib/session";
-import { DuePill, linkButton, MaterialDot, NowProvider } from "./components";
-import { formatDay, formatMm } from "./format";
+import { DuePill, linkButton, NowProvider, PriorityPill, Spec } from "./components";
+import { formatDay } from "./format";
 import type { CuttingOrder, OrderList, Tab } from "./types";
 
 const PAGE = 10;
@@ -25,25 +25,43 @@ const useList = (customerId: string, tab: Tab, page: number, size: number) =>
   });
 
 function Row({ order }: { order: CuttingOrder }) {
-  const shown = order.lines.slice(0, 2);
-  const extra = order.lines.length - shown.length;
+  const [open, setOpen] = useState(false);
   const { lines_done, lines_total } = order.progress;
   return (
-    <li>
-      <Link to={`/cutting/orders/${order.id}`} className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-border p-3.5 transition hover:border-accent/40 hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
-        <span className="font-mono text-sm font-semibold text-accent">{order.code}</span>
-        <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 text-sm font-medium">
-          {shown.map((line) => <span key={line.id} className="inline-flex items-center gap-1.5"><MaterialDot name={line.material_name} />{line.material_name} · <span className="font-semibold tabular-nums">{formatMm(line.thickness_mm)}</span> × {line.quantity}</span>)}
-          {extra > 0 && <span className="text-muted-foreground">+{extra} việc</span>}
-        </span>
-        <span className="text-sm tabular-nums text-muted-foreground">
+    <li className="rounded-xl border border-border">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
+        className="flex w-full flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl p-3.5 text-left text-sm transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+        <ChevronDown className={cn("h-4 w-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} />
+        <span className="font-mono font-semibold text-accent">{order.code}</span>
+        <span className="tabular-nums text-muted-foreground">Đặt {formatDay(order.ordered_on, true)}</span>
+        <PriorityPill priority={order.priority} />
+        <span className="ml-auto tabular-nums text-muted-foreground">
           {order.status === "OPEN" && `${lines_done}/${lines_total} việc`}
           {order.status === "DONE" && `Xong ${formatDate(order.completed_at)}`}
-          {order.status === "RECALLED" && `Thu hồi ${formatDate(order.recalled_at)}${order.recall_reason ? ` · ${order.recall_reason}` : ""}`}
+          {order.status === "RECALLED" && `Thu hồi ${formatDate(order.recalled_at)}`}
         </span>
         <DuePill order={order} />
-        <span className="w-full text-xs text-muted-foreground">đặt {formatDay(order.ordered_on, true)} · {order.created_by.name} lập {formatDate(order.created_at)}</span>
-      </Link>
+      </button>
+      {open && (
+        <div className="animate-row-in border-t border-border px-3.5 pb-3.5 pt-3 text-sm motion-reduce:animate-none">
+          {order.recall_reason && <p className="mb-2.5 text-danger-fg">Lý do thu hồi: {order.recall_reason}</p>}
+          {order.note && <p className="mb-2.5 flex items-start gap-2 whitespace-pre-wrap break-words"><StickyNote className="mt-0.5 h-4 w-4 shrink-0 text-warning-fg" />{order.note}</p>}
+          <ul className="space-y-2">
+            {order.lines.map((line) => (
+              <li key={line.id} className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+                <Spec line={line} className={cn("font-medium", line.status === "DONE" && "text-muted-foreground line-through decoration-1")} />
+                {line.note && <span className="min-w-0 truncate text-muted-foreground">{line.note}</span>}
+                <span className="ml-auto shrink-0">
+                  {line.status === "OPEN" && <span className="text-muted-foreground">Chưa nhận</span>}
+                  {line.status === "CLAIMED" && <span className="font-medium text-warning-fg">{line.claimed_by?.name ?? "Có người"} đang cắt</span>}
+                  {line.status === "DONE" && <span className="inline-flex items-center gap-1 font-semibold text-success-fg"><Check className="h-4 w-4" />Xong · {(line.completed_by ?? line.claimed_by)?.name ?? ""}</span>}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <Link to={`/cutting/orders/${order.id}`} className="mt-3 inline-flex items-center gap-1.5 font-semibold text-accent hover:underline">Mở phiếu {order.code}<ArrowRight className="h-4 w-4" /></Link>
+        </div>
+      )}
     </li>
   );
 }

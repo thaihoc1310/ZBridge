@@ -1,4 +1,4 @@
-import { ArrowUp, CheckCircle2, ChevronsUp, Clock3, Undo2 } from "lucide-react";
+import { ArrowUp, CheckCircle2, ChevronsUp, Clock3 } from "lucide-react";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { cn } from "../../lib/cn";
 import { dueBadge, formatMm } from "./format";
@@ -39,10 +39,11 @@ const TONES = {
 
 export function DuePill({ order, className }: { order: Pick<CuttingOrder, "due_on" | "status" | "completed_at">; className?: string }) {
   const due = dueBadge(order, useNow());
-  const Icon = due.tone === "success" ? CheckCircle2 : due.tone === "muted" ? Undo2 : Clock3;
+  if (!due) return null;
+  const Icon = due.tone === "success" ? CheckCircle2 : Clock3;
   return (
     <span className={cn("inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold tabular-nums", TONES[due.tone], className)}>
-      {due.tone !== "muted" && <Icon className="h-3.5 w-3.5" />}
+      <Icon className="h-3.5 w-3.5" />
       {due.label}
     </span>
   );

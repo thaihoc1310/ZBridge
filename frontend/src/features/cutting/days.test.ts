@@ -22,7 +22,7 @@ test("daysBetween and formatDay", () => {
 
 test("dueBadge counts Vietnam days", () => {
   const open = (due_on: string | null) => dueBadge({ due_on, status: "OPEN", completed_at: null }, pastMidnight);
-  assert.deepEqual(open(null), { label: "Không hạn", tone: "muted" });
+  assert.equal(open(null), null);
   assert.deepEqual(open("2026-12-22"), { label: "Hạn hôm nay", tone: "warning" });
   assert.deepEqual(open("2026-12-23"), { label: "Hạn ngày mai", tone: "warning" });
   assert.deepEqual(open("2026-12-21"), { label: "Trễ 1 ngày", tone: "danger" });
