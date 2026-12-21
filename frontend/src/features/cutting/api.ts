@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, API_URL, ApiError, queryString } from "../../api/client";
 import { useToast } from "./Toast";
-import type { ChangeNotice, CuttingEvent, CuttingFile, CuttingOrder, CustomerOption, Material, OrderList, StopRequest } from "./types";
+import type { ChangeNotice, CuttingEvent, CuttingFile, CuttingOrder, CustomerOption, Material, OrderList, StopRequest, Worker } from "./types";
 
 const POLL = { refetchInterval: 10_000, refetchOnWindowFocus: true } as const;
 
@@ -25,6 +25,10 @@ export const useEvents = (id: string, enabled: boolean) =>
 
 export const useMaterials = (includeInactive = false) =>
   useQuery({ queryKey: ["cutting", "materials", includeInactive], queryFn: () => api<Material[]>(`/cutting/materials${queryString({ include_inactive: includeInactive ? "true" : undefined })}`), staleTime: 60_000 });
+
+/** Cutter accounts an engineer can hand a việc to (needs cutting:write). */
+export const useWorkers = (enabled: boolean) =>
+  useQuery({ queryKey: ["cutting", "workers"], queryFn: () => api<Worker[]>("/cutting/workers"), enabled, staleTime: 30_000 });
 
 export const useCustomerOptions = () =>
   useQuery({ queryKey: ["cutting", "customers"], queryFn: () => api<CustomerOption[]>("/cutting/customers"), staleTime: 60_000 });

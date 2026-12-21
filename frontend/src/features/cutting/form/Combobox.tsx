@@ -2,15 +2,15 @@ import { Check, ChevronsUpDown, Plus } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { cn } from "../../../lib/cn";
 import { errorText } from "../api";
-import { materialKey, searchKey } from "../materials";
+import { searchKey } from "../materials";
 
-export type Option = { value: string; label: string; leading?: ReactNode };
+export type Option = { value: string; label: string; leading?: ReactNode; /** Small badge shown at the end of the closed input. */ tag?: string };
 
 /** Searchable, accent-insensitive select. `onCreate` adds a "＋ Thêm “text”" row. */
-export function Combobox({ options, value, onChange, placeholder, onCreate, invalid, disabled, label, current, blockedNames }: {
+export function Combobox({ options, value, onChange, placeholder, onCreate, invalid, disabled, label, current, createLabel }: {
   options: Option[]; value: string; onChange: (value: string) => void; placeholder: string;
   onCreate?: (text: string) => Promise<void> | void; invalid?: boolean; disabled?: boolean; label: string; current?: Option;
-  /** Names that exist but cannot be picked (deactivated): creating them would be rejected. */ blockedNames?: string[];
+  /** Text of the create row; default `Thêm “text”`. */ createLabel?: (text: string) => string;
 }) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
@@ -18,12 +18,11 @@ export function Combobox({ options, value, onChange, placeholder, onCreate, inva
   const [failure, setFailure] = useState("");
   const root = useRef<HTMLDivElement>(null);
   const listId = useId();
-  // `current`: the selected value when it is not offered (e.g. a deactivated material).
+  // `current`: the selected value when it is not offered (e.g. a deleted material or a walk-in customer).
   const selected = options.find((option) => option.value === value) ?? (current?.value === value ? current : undefined);
   const query = searchKey(text.trim());
   const shown = useMemo(() => options.filter((option) => searchKey(option.label).includes(query)), [options, query]);
-  const blocked = Boolean(text.trim() && blockedNames?.some((name) => materialKey(name) === materialKey(text)));
-  const canCreate = Boolean(onCreate && text.trim() && !blocked && !options.some((option) => searchKey(option.label) === query));
+  const canCreate = Boolean(onCreate && text.trim() && !options.some((option) => searchKey(option.label) === query));
   const rows = shown.length + (canCreate ? 1 : 0);
 
   useEffect(() => {
@@ -57,6 +56,7 @@ export function Combobox({ options, value, onChange, placeholder, onCreate, inva
             else if (event.key === "Escape") setOpen(false);
           }}
         />
+        {!open && selected?.tag && <span className="pointer-events-none absolute right-9 top-1/2 -translate-y-1/2 rounded-full bg-muted px-2 py-0.5 text-xs font-semibold text-muted-foreground">{selected.tag}</span>}
         <ChevronsUpDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
       </div>
       {open && (
@@ -71,11 +71,10 @@ export function Combobox({ options, value, onChange, placeholder, onCreate, inva
           {canCreate && (
             <li role="option" aria-selected={false} onMouseDown={(event) => { event.preventDefault(); pick(shown.length); }} onMouseEnter={() => setActive(shown.length)}
               className={cn("flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-3 text-sm font-semibold text-accent", active === shown.length && "bg-muted")}>
-              <Plus className="h-4 w-4" />Thêm “{text.trim()}”
+              <Plus className="h-4 w-4 shrink-0" /><span className="min-w-0 truncate">{createLabel?.(text.trim()) ?? `Thêm “${text.trim()}”`}</span>
             </li>
           )}
-          {blocked && <li className="px-3 py-3 text-sm text-warning-fg">Chất liệu này đã bị ẩn — bật lại trong Chất liệu.</li>}
-          {rows === 0 && !blocked && <li className="px-3 py-4 text-center text-sm text-muted-foreground">Không có kết quả</li>}
+          {rows === 0 && <li className="px-3 py-4 text-center text-sm text-muted-foreground">Không có kết quả</li>}
         </ul>
       )}
       {failure && <p role="alert" className="mt-1 text-xs font-medium text-danger-fg">{failure}</p>}

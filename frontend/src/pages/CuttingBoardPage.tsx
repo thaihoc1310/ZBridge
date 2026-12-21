@@ -1,5 +1,5 @@
-import { ChevronLeft, ChevronRight, ClipboardList, Filter, Plus, Search, SearchX, Wifi, WifiOff, Layers, TriangleAlert, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { ChevronDown, ChevronLeft, ChevronRight, ClipboardList, Plus, Search, SearchX, Wifi, WifiOff, Layers, TriangleAlert, X } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { PageHeader } from "../components/PageHeader";
 import { Button } from "../components/ui/Button";
@@ -8,7 +8,7 @@ import { PERMISSIONS } from "../lib/permissions";
 import { usePermissions, useSession } from "../lib/session";
 import { isOffline, useMaterials, useOrders, useStopRequests } from "../features/cutting/api";
 import { EmptyState, linkButton, MaterialDot, NowProvider } from "../features/cutting/components";
-import { formatClock, formatMm } from "../features/cutting/format";
+import { formatClock, formatDay, formatMm, vnDate } from "../features/cutting/format";
 import { MaterialsModal } from "../features/cutting/MaterialsModal";
 import { OrderCard } from "../features/cutting/OrderCard";
 import { ChangeBanners, StopBanners } from "../features/cutting/StopBanners";
@@ -46,66 +46,50 @@ function Toggle({ on, onClick, children, center }: { on: boolean; onClick: () =>
   );
 }
 
-/** One "Bộ lọc" button; its panel ticks any number of materials and thicknesses, applied as you tick. */
-function FilterPanel({ materials, thicknesses, picked, onChange }: {
-  materials: Facet[]; thicknesses: Facet[]; picked: { material: string[]; thickness: string[] };
-  onChange: (next: { material: string[]; thickness: string[] }) => void;
-}) {
-  const [open, setOpen] = useState(false);
+/** A filter button with a popover; the parent keeps one open at a time. Mobile: panel spans the button row; wide: anchored to its button. */
+function Popover({ label, count, open, onToggle, onClose, children }: { label: string; count: number; open: boolean; onToggle: () => void; onClose: () => void; children: React.ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
-    const away = (event: PointerEvent) => !box.current?.contains(event.target as Node) && setOpen(false);
-    const esc = (event: KeyboardEvent) => event.key === "Escape" && setOpen(false);
+    const away = (event: PointerEvent) => !box.current?.contains(event.target as Node) && onClose();
+    const esc = (event: KeyboardEvent) => event.key === "Escape" && onClose();
     window.addEventListener("pointerdown", away);
     window.addEventListener("keydown", esc);
     return () => { window.removeEventListener("pointerdown", away); window.removeEventListener("keydown", esc); };
-  }, [open]);
-  const count = picked.material.length + picked.thickness.length;
-  const heading = (title: string, any: boolean, clear: () => void) => (
+  }, [open, onClose]);
+  return (
+    <div ref={box} className="min-w-0 sm:relative">
+      <Button variant="secondary" onClick={onToggle} aria-haspopup="dialog" aria-expanded={open} className={cn("w-full px-2 sm:px-4", count > 0 && "border-accent text-accent")}>
+        <span className="truncate">{label}</span>
+        {count > 0 && <span className="min-w-5 rounded-full bg-accent px-1.5 text-center text-xs leading-5 text-white tabular-nums">{count}</span>}
+        <ChevronDown className={cn("hidden h-4 w-4 shrink-0 transition sm:block", open && "rotate-180")} />
+      </Button>
+      {open && <div role="dialog" aria-label={label} className="absolute inset-x-0 top-full z-30 mt-2 rounded-xl border border-border bg-popover p-4 shadow-lg sm:inset-x-auto sm:right-0 sm:w-[28rem] sm:max-w-[calc(100vw-2rem)]">{children}</div>}
+    </div>
+  );
+}
+
+function Heading({ title, any, clear }: { title: string; any: boolean; clear: () => void }) {
+  return (
     <div className="mb-2 flex items-center justify-between">
       <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{title}</p>
-      {any && <button type="button" onClick={clear} className="text-xs font-semibold text-accent hover:underline">Bỏ chọn</button>}
+      {any && <button type="button" onClick={clear} className="text-xs font-semibold text-accent hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">Bỏ chọn</button>}
     </div>
   );
-  return (
-    <div ref={box} className="relative">
-      <Button variant="secondary" onClick={() => setOpen((v) => !v)} aria-expanded={open} className={cn(count > 0 && "border-accent text-accent")}>
-        <Filter className="h-4 w-4" />Bộ lọc
-        {count > 0 && <span className="min-w-5 rounded-full bg-accent px-1.5 text-center text-xs leading-5 text-white tabular-nums">{count}</span>}
-      </Button>
-      {open && (
-        <div role="dialog" aria-label="Bộ lọc" className="absolute right-0 top-full z-30 mt-2 w-[min(640px,calc(100vw-2rem))] rounded-xl border border-border bg-popover p-4 shadow-lg sm:p-5">
-          {heading("Chất liệu", picked.material.length > 0, () => onChange({ ...picked, material: [] }))}
-          {materials.length === 0 ? <p className="text-sm text-muted-foreground">Không có việc nào đang mở.</p> : (
-            <div className="app-scrollbar grid max-h-56 grid-cols-2 gap-1.5 overflow-y-auto sm:grid-cols-3">
-              {materials.map((item) => (
-                <Toggle key={item.key} on={picked.material.includes(item.key)} onClick={() => onChange({ ...picked, material: toggle(picked.material, item.key) })}>
-                  <MaterialDot name={item.label} /><span className="truncate">{item.label}</span><span className="ml-auto text-xs opacity-70">{item.count}</span>
-                </Toggle>
-              ))}
-            </div>
-          )}
-          <div className="mt-5">
-            {heading(picked.material.length ? "Độ dày (của chất liệu đã chọn)" : "Độ dày", picked.thickness.length > 0, () => onChange({ ...picked, thickness: [] }))}
-            {thicknesses.length === 0 ? <p className="text-sm text-muted-foreground">Không có độ dày nào.</p> : (
-              <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-5">
-                {thicknesses.map((item) => (
-                  <Toggle key={item.key} center on={picked.thickness.includes(item.key)} onClick={() => onChange({ ...picked, thickness: toggle(picked.thickness, item.key) })}>
-                    <span className="font-semibold">{item.label}</span><span className="text-xs opacity-70">{item.count}</span>
-                  </Toggle>
-                ))}
-              </div>
-            )}
-          </div>
-          <div className="mt-5 flex items-center justify-between border-t border-border pt-4">
-            <button type="button" disabled={count === 0} onClick={() => onChange({ material: [], thickness: [] })} className="text-sm font-semibold text-accent hover:underline disabled:text-muted-foreground disabled:no-underline">Bỏ chọn tất cả</button>
-            <Button onClick={() => setOpen(false)}>Xong</Button>
-          </div>
-        </div>
-      )}
-    </div>
-  );
+}
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+/** Presets for "Ngày đặt" in Vietnam days. */
+function datePresets(): { label: string; from: string; to: string }[] {
+  const today = vnDate();
+  const first = `${today.slice(0, 8)}01`;
+  const lastOfPrev = vnDate(-1, Date.parse(`${first}T12:00:00Z`) - 7 * 3_600_000);
+  return [
+    { label: "Hôm nay", from: today, to: today },
+    { label: "7 ngày qua", from: vnDate(-6), to: today },
+    { label: "Tháng này", from: first, to: today },
+    { label: "Tháng trước", from: `${lastOfPrev.slice(0, 8)}01`, to: lastOfPrev },
+  ];
 }
 
 function Board() {
@@ -124,6 +108,11 @@ function Board() {
   // URL and localStorage are untrusted: only well-formed values reach the query.
   const pickedMaterials = split(material).filter((id) => UUID.test(id));
   const pickedThicknesses = split(thickness).filter((value) => Number.isFinite(Number(value)) && Number(value) > 0);
+  const orderedFrom = DAY.test(get("ordered_from")) ? get("ordered_from") : "";
+  const orderedTo = DAY.test(get("ordered_to")) ? get("ordered_to") : "";
+  const [from_, to_] = orderedFrom && orderedTo && orderedFrom > orderedTo ? [orderedTo, orderedFrom] : [orderedFrom, orderedTo];
+  const [openPop, setOpenPop] = useState<"material" | "thickness" | "date" | null>(null);
+  const closePop = useCallback(() => setOpenPop(null), []);
   const customer = UUID.test(get("customer")) ? get("customer") : "";
   const page = Math.max(1, Math.floor(Number(get("page"))) || 1);
   const storageKey = `zbridge.cutting.filter.${user.id}`;
@@ -137,7 +126,7 @@ function Board() {
 
   // Remembered filter applies only when the URL says nothing about it.
   useEffect(() => {
-    if (params.has("material") || params.has("thickness") || params.has("customer") || params.has("q")) return;
+    if (params.has("material") || params.has("thickness") || params.has("customer") || params.has("q") || params.has("ordered_from") || params.has("ordered_to")) return;
     try {
       const saved = JSON.parse(localStorage.getItem(storageKey) ?? "{}") as { material?: string; thickness?: string };
       if (saved.material || saved.thickness) patch({ material: saved.material ?? null, thickness: saved.thickness ?? null });
@@ -156,12 +145,12 @@ function Board() {
   }, [search]);
 
   const allMaterials = useMaterials(true);
-  const orders = useOrders({ tab, q: get("q"), material_id: pickedMaterials, thickness: pickedThicknesses, customer_id: customer, page, page_size: PAGE_SIZE });
+  const orders = useOrders({ tab, q: get("q"), material_id: pickedMaterials, thickness: pickedThicknesses, customer_id: customer, ordered_from: from_, ordered_to: to_, page, page_size: PAGE_SIZE });
   const stops = useStopRequests(canWork);
   const data = orders.data;
   const offline = orders.isError && isOffline(orders.error);
   const failed = orders.isError && !data && !offline;
-  const filtered = Boolean(material || thickness || customer || get("q"));
+  const filtered = Boolean(material || thickness || customer || get("q") || from_ || to_);
 
   // Keep picked values listed even when no open việc has them any more, so they can be unticked.
   const names = new Map((allMaterials.data ?? []).map((item) => [item.id, item.name]));
@@ -178,7 +167,7 @@ function Board() {
   const lastPage = Math.max(1, Math.ceil(total / PAGE_SIZE));
   useEffect(() => { if (total > 0 && page > lastPage) patch({ page: lastPage > 1 ? String(lastPage) : null }); }, [total, page, lastPage]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const clearFilters = () => { setSearch(""); patch({ material: null, thickness: null, customer: null, q: null }); };
+  const clearFilters = () => { setSearch(""); patch({ material: null, thickness: null, customer: null, q: null, ordered_from: null, ordered_to: null }); };
   const tabs = TABS.filter((item) => item.id !== "mine" || canWork);
   // The material/thickness filter travels along so the detail page can highlight the matching việc.
   const detailPath = (order: CuttingOrder) => {
@@ -200,7 +189,7 @@ function Board() {
           {offline ? "Mất kết nối — dữ liệu lúc" : "Cập nhật lúc"} {orders.dataUpdatedAt ? formatClock(new Date(orders.dataUpdatedAt)) : "…"}
         </span>
         <div className="flex gap-2">
-          {can(PERMISSIONS.cuttingMaterialManage) && <Button variant="secondary" onClick={() => setMaterialsOpen(true)}><Layers className="h-4 w-4" />Chất liệu</Button>}
+          {can(PERMISSIONS.cuttingMaterialManage) && <Button variant="secondary" onClick={() => setMaterialsOpen(true)}><Layers className="h-4 w-4" />Danh mục chất liệu</Button>}
           {can(PERMISSIONS.cuttingWrite) && <Link to="/cutting/new" className={linkButton.primary}><Plus className="h-4 w-4" />Tạo phiếu</Link>}
         </div>
       </div>} />
@@ -208,8 +197,8 @@ function Board() {
       <ChangeBanners />
 
       <section aria-label="Danh sách phiếu cắt">
-        {/* Wide screens: tabs left, search + filter right on one baseline. Narrow: search row on top, tabs below. */}
-        <div className="mb-4 flex flex-col-reverse gap-3 lg:flex-row lg:items-end lg:justify-between lg:gap-6 lg:border-b lg:border-border">
+        {/* Wide: tabs left, search + 3 filter buttons right on one row (wraps only when too narrow). Narrow: search, buttons, then tabs. */}
+        <div className="mb-4 flex flex-col-reverse gap-3 lg:flex-row lg:flex-wrap lg:items-end lg:justify-between lg:gap-x-6 lg:border-b lg:border-border">
           <div role="tablist" className="relative flex gap-6 overflow-x-auto overflow-y-hidden [scrollbar-width:none] after:absolute after:inset-x-0 after:bottom-0 after:h-px after:bg-border lg:after:hidden [&::-webkit-scrollbar]:hidden">
             {tabs.map((item) => {
               const count = item.id === "open" ? data?.tab_counts.open : item.id === "mine" ? data?.tab_counts.mine : undefined;
@@ -224,19 +213,57 @@ function Board() {
               );
             })}
           </div>
-          <div className="flex items-center gap-2 lg:pb-2.5">
-            <div className="relative min-w-0 flex-1 lg:w-80 lg:flex-none xl:w-96">
+          <div className="relative flex flex-col gap-2 sm:flex-row sm:items-center lg:pb-2.5">
+            <div className="relative min-w-0 sm:w-72 xl:w-80">
               <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <input value={search} onChange={(event) => setSearch(event.target.value)} maxLength={255} className="field pl-11" placeholder="Tìm mã phiếu, khách hàng, tên tệp" aria-label="Tìm phiếu cắt" />
               {search && <button type="button" onClick={() => setSearch("")} className="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg p-1 text-muted-foreground hover:bg-muted" aria-label="Xóa tìm kiếm"><X className="h-4 w-4" /></button>}
             </div>
-            <FilterPanel materials={materialFacets} thicknesses={thicknessFacets} picked={{ material: pickedMaterials, thickness: pickedThicknesses }} onChange={setPicked} />
+            <div className="grid grid-cols-3 gap-2 sm:flex">
+              <Popover label="Chất liệu" count={pickedMaterials.length} open={openPop === "material"} onToggle={() => setOpenPop(openPop === "material" ? null : "material")} onClose={closePop}>
+                <Heading title="Chất liệu" any={pickedMaterials.length > 0} clear={() => setPicked({ material: [], thickness: pickedThicknesses })} />
+                {materialFacets.length === 0 ? <p className="text-sm text-muted-foreground">Không có việc nào đang mở.</p> : (
+                  <div className="app-scrollbar grid max-h-72 grid-cols-1 gap-1.5 overflow-y-auto sm:grid-cols-2">
+                    {materialFacets.map((item) => (
+                      <Toggle key={item.key} on={pickedMaterials.includes(item.key)} onClick={() => setPicked({ material: toggle(pickedMaterials, item.key), thickness: pickedThicknesses })}>
+                        <MaterialDot name={item.label} /><span className="truncate">{item.label}</span><span className="ml-auto text-xs opacity-70">{item.count}</span>
+                      </Toggle>
+                    ))}
+                  </div>
+                )}
+              </Popover>
+              <Popover label="Độ dày" count={pickedThicknesses.length} open={openPop === "thickness"} onToggle={() => setOpenPop(openPop === "thickness" ? null : "thickness")} onClose={closePop}>
+                <Heading title={pickedMaterials.length ? "Độ dày (của chất liệu đã chọn)" : "Độ dày"} any={pickedThicknesses.length > 0} clear={() => setPicked({ material: pickedMaterials, thickness: [] })} />
+                {thicknessFacets.length === 0 ? <p className="text-sm text-muted-foreground">Không có độ dày nào.</p> : (
+                  <div className="app-scrollbar grid max-h-72 grid-cols-2 gap-1.5 overflow-y-auto sm:grid-cols-3">
+                    {thicknessFacets.map((item) => (
+                      <Toggle key={item.key} center on={pickedThicknesses.includes(item.key)} onClick={() => setPicked({ material: pickedMaterials, thickness: toggle(pickedThicknesses, item.key) })}>
+                        <span className="font-semibold">{item.label}</span><span className="text-xs opacity-70">{item.count}</span>
+                      </Toggle>
+                    ))}
+                  </div>
+                )}
+              </Popover>
+              <Popover label="Ngày đặt" count={from_ || to_ ? 1 : 0} open={openPop === "date"} onToggle={() => setOpenPop(openPop === "date" ? null : "date")} onClose={closePop}>
+                <Heading title="Ngày đặt" any={Boolean(from_ || to_)} clear={() => patch({ ordered_from: null, ordered_to: null })} />
+                <div className="grid grid-cols-2 gap-1.5">
+                  {datePresets().map((preset) => (
+                    <Toggle key={preset.label} center on={from_ === preset.from && to_ === preset.to} onClick={() => patch({ ordered_from: preset.from, ordered_to: preset.to })}>{preset.label}</Toggle>
+                  ))}
+                </div>
+                <div className="mt-4 grid grid-cols-2 gap-3">
+                  <label className="min-w-0 text-sm font-medium">Từ ngày<input type="date" value={from_} max={to_ || undefined} onChange={(event) => patch({ ordered_from: DAY.test(event.target.value) ? event.target.value : null })} className="field mt-1.5 [color-scheme:inherit]" /></label>
+                  <label className="min-w-0 text-sm font-medium">Đến ngày<input type="date" value={to_} min={from_ || undefined} onChange={(event) => patch({ ordered_to: DAY.test(event.target.value) ? event.target.value : null })} className="field mt-1.5 [color-scheme:inherit]" /></label>
+                </div>
+              </Popover>
+            </div>
           </div>
         </div>
         {filtered && (
           <div className="-mt-1 mb-4 flex flex-wrap items-center gap-2">
             {pickedMaterials.map((id) => <Chip key={id} label={label(materialFacets, id)} onRemove={() => setPicked({ material: toggle(pickedMaterials, id), thickness: pickedThicknesses })}><MaterialDot name={label(materialFacets, id)} />{label(materialFacets, id)}</Chip>)}
             {pickedThicknesses.map((key) => <Chip key={key} label={label(thicknessFacets, key)} onRemove={() => setPicked({ material: pickedMaterials, thickness: toggle(pickedThicknesses, key) })}>{label(thicknessFacets, key)}</Chip>)}
+            {(from_ || to_) && <Chip label="ngày đặt" onRemove={() => patch({ ordered_from: null, ordered_to: null })}>Đặt {from_ && to_ ? `${formatDay(from_)} – ${formatDay(to_)}` : from_ ? `từ ${formatDay(from_)}` : `đến ${formatDay(to_)}`}</Chip>}
             {customer && <Chip label="khách hàng" onRemove={() => patch({ customer: null })}>Khách: {data?.items[0]?.customer.name ?? "đã chọn"}</Chip>}
             {filtered && <button type="button" onClick={clearFilters} className="min-h-9 px-2 text-sm font-semibold text-accent hover:underline">Xóa lọc</button>}
           </div>

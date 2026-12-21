@@ -1,4 +1,4 @@
-import { OctagonAlert, PencilLine } from "lucide-react";
+import { OctagonAlert, PencilLine, UserPlus } from "lucide-react";
 import { Button } from "../../components/ui/Button";
 import { formatMm, formatTime } from "./format";
 import { Link } from "react-router-dom";
@@ -39,13 +39,14 @@ export function StopBanners({ requests }: { requests: StopRequest[] }) {
 }
 
 function ChangeBanner({ notice }: { notice: ChangeNotice }) {
+  const assigned = notice.events.every((event) => event.type === "assigned");
   const acknowledge = useOrderAction(notice.order_id);
   return (
     <div role="status" className="flex flex-col gap-3 rounded-xl border border-warning-border bg-warning-bg p-4 text-warning-fg sm:flex-row sm:items-center">
-      <PencilLine className="hidden h-7 w-7 shrink-0 sm:block" />
+      {assigned ? <UserPlus className="hidden h-7 w-7 shrink-0 sm:block" /> : <PencilLine className="hidden h-7 w-7 shrink-0 sm:block" />}
       <div className="min-w-0 flex-1 text-[15px] leading-relaxed">
         <p className="font-semibold">
-          <Link to={`/cutting/orders/${notice.order_id}`} className="font-mono underline-offset-2 hover:underline">{notice.code}</Link> · {notice.customer_name} vừa được sửa, bạn đang cắt phiếu này:
+          <Link to={`/cutting/orders/${notice.order_id}`} className="font-mono underline-offset-2 hover:underline">{notice.code}</Link> · {notice.customer_name} {assigned ? "— bạn vừa được giao việc:" : "vừa được sửa, bạn đang cắt phiếu này:"}
         </p>
         <ul className="mt-0.5">
           {notice.events.map((event) => (

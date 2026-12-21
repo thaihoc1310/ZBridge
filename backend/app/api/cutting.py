@@ -1,4 +1,5 @@
 import uuid
+from datetime import date
 from decimal import Decimal
 from typing import Annotated, Literal
 
@@ -21,6 +22,7 @@ from app.db.database import get_db
 from app.models import User
 from app.schemas.cutting import (
     AcknowledgeChanges,
+    AssignRequest,
     ChangeNotice,
     ClaimRequest,
     CompleteRequest,
@@ -36,6 +38,7 @@ from app.schemas.cutting import (
     OrderResponse,
     OrderRevise,
     StopRequest,
+    Worker,
 )
 from app.services import cutting_service as service
 
@@ -77,7 +80,17 @@ async def edit_material(
     db: AsyncSession = Depends(get_db),
     _actor: User = Depends(require_permission(CUTTING_MATERIAL_MANAGE)),
 ) -> MaterialResponse:
-    return await service.update_material(db, material_id, body.name, body.is_active)
+    return await service.update_material(db, material_id, body.name)
+
+
+@router.delete("/materials/{material_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def remove_material(
+    material_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    _actor: User = Depends(require_permission(CUTTING_MATERIAL_MANAGE)),
+) -> Response:
+    await service.delete_material(db, material_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.get("/customers", response_model=list[CustomerOption])
@@ -86,6 +99,13 @@ async def customers(
     _actor: User = Depends(require_permission(CUTTING_WRITE)),
 ) -> list[CustomerOption]:
     return await service.list_customer_options(db)
+
+
+@router.get("/workers", response_model=list[Worker])
+async def workers(
+    db: AsyncSession = Depends(get_db), _actor: User = Depends(can_write)
+) -> list[Worker]:
+    return await service.list_workers(db)
 
 
 @router.post("/files", response_model=FileResponse, status_code=status.HTTP_201_CREATED)
@@ -125,6 +145,8 @@ async def orders(
     thickness: list[Annotated[Decimal, Field(gt=0)]] = Query(default=[], max_length=50),
     customer_id: uuid.UUID | None = None,
     created_by: Literal["me"] | None = None,
+    ordered_from: date | None = None,
+    ordered_to: date | None = None,
     page: int = Query(default=1, ge=1, le=100_000),
     page_size: int = Query(default=24, ge=1, le=100),
     db: AsyncSession = Depends(get_db),
@@ -139,6 +161,8 @@ async def orders(
         thickness=thickness,
         customer_id=customer_id,
         created_by_me=created_by == "me",
+        ordered_from=ordered_from,
+        ordered_to=ordered_to,
         page=page,
         page_size=page_size,
     )
@@ -255,6 +279,38 @@ async def unassign(
     actor: User = Depends(can_write),
 ) -> OrderResponse:
     return _out(await service.unassign_line(db, actor, order_id, line_id), actor)
+
+
+@router.post("/orders/{order_id}/lines/{line_id}/assign", response_model=OrderResponse)
+async def assign(
+    order_id: uuid.UUID,
+    line_id: uuid.UUID,
+    body: AssignRequest,
+    db: AsyncSession = Depends(get_db),
+    actor: User = Depends(can_write),
+) -> OrderResponse:
+    order = await service.assign_line(db, actor, order_id, line_id, body.user_id)
+    return _out(order, actor)
+
+
+@router.post("/orders/{order_id}/lines/{line_id}/mark-done", response_model=OrderResponse)
+async def mark_done(
+    order_id: uuid.UUID,
+    line_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    actor: User = Depends(can_write),
+) -> OrderResponse:
+    return _out(await service.mark_done(db, actor, order_id, line_id), actor)
+
+
+@router.post("/orders/{order_id}/lines/{line_id}/mark-open", response_model=OrderResponse)
+async def mark_open(
+    order_id: uuid.UUID,
+    line_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    actor: User = Depends(can_write),
+) -> OrderResponse:
+    return _out(await service.mark_open(db, actor, order_id, line_id), actor)
 
 
 @router.post("/orders/{order_id}/acknowledge-changes", status_code=status.HTTP_204_NO_CONTENT)

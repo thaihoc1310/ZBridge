@@ -10,7 +10,7 @@ import { formatDate } from "../../lib/format";
 import { PERMISSIONS } from "../../lib/permissions";
 import { usePermissions } from "../../lib/session";
 import { DuePill, linkButton, MaterialDot, NowProvider } from "./components";
-import { formatMm } from "./format";
+import { formatDay, formatMm } from "./format";
 import type { CuttingOrder, OrderList, Tab } from "./types";
 
 const PAGE = 10;
@@ -42,7 +42,7 @@ function Row({ order }: { order: CuttingOrder }) {
           {order.status === "RECALLED" && `Thu hồi ${formatDate(order.recalled_at)}${order.recall_reason ? ` · ${order.recall_reason}` : ""}`}
         </span>
         <DuePill order={order} />
-        <span className="w-full text-xs text-muted-foreground">{order.created_by.name} lập · {formatDate(order.created_at)}</span>
+        <span className="w-full text-xs text-muted-foreground">đặt {formatDay(order.ordered_on, true)} · {order.created_by.name} lập {formatDate(order.created_at)}</span>
       </Link>
     </li>
   );

@@ -12,9 +12,10 @@ import { blankLine, type DraftLine, type LineIssue } from "./draft";
 type Props = {
   lines: DraftLine[]; onChange: (update: (lines: DraftLine[]) => DraftLine[]) => void; materials: Material[]; issues: Record<string, LineIssue>;
   locked: Map<string, CuttingLine>; held: Map<string, CuttingLine>; showErrors: boolean;
+  /** Line key -> counter bumped each time a drawing suggestion lands on that line (re-plays the highlight). */ flash?: Record<string, number>;
 };
 
-export function LinesEditor({ lines, onChange, materials, issues, locked, held, showErrors }: Props) {
+export function LinesEditor({ lines, onChange, materials, issues, locked, held, showErrors, flash = {} }: Props) {
   const { can } = usePermissions();
   const create = useCreateMaterial();
   const toOption = (material: Material) => ({ value: material.id, label: material.name, leading: <MaterialDot name={material.name} /> });
@@ -24,7 +25,7 @@ export function LinesEditor({ lines, onChange, materials, issues, locked, held, 
     ? (key: string) => async (name: string) => { const made = await create.mutateAsync(name); patch(key, { materialId: made.id, hint: undefined }); }
     : undefined;
 
-  // A line whose material was deactivated is still shown by name; `materials` includes inactive ones.
+  // A line whose material was deleted is still shown by name; `materials` includes those still used by old lines.
   const hidden = (line: DraftLine) => { const found = materials.find((material) => material.id === line.materialId && !material.is_active); return found && toOption(found); };
 
   return (
@@ -34,14 +35,21 @@ export function LinesEditor({ lines, onChange, materials, issues, locked, held, 
         const holder = held.get(line.key)?.claimed_by?.name;
         const issue = showErrors ? issues[line.key] ?? {} : {};
         return (
-          <div key={line.key} className={cn("rounded-xl border bg-card p-3.5", lock ? "border-border bg-muted/40" : "border-border")}>
-            <div className="grid gap-3 min-[900px]:grid-cols-[2rem_minmax(0,1.6fr)_8rem_9.5rem_minmax(0,1.4fr)_2.75rem] min-[900px]:items-start">
+          <div key={line.key} className={cn("relative rounded-xl border bg-card p-3.5", lock ? "border-border bg-muted/40" : "border-border")}>
+            {flash[line.key] && (
+              <>
+                <span key={`f${flash[line.key]}`} aria-hidden className="pointer-events-none absolute inset-0 animate-flash rounded-xl bg-accent-soft opacity-0 ring-1 ring-inset ring-accent" />
+                <span key={`t${flash[line.key]}`} className="pointer-events-none absolute right-2.5 top-1 z-10 animate-tag-fade text-[11px] font-semibold text-accent opacity-0">Mới</span>
+              </>
+            )}
+            {/* relative: painted above the flash tint, so the fields stay crisp while it fades */}
+            <div className="relative grid gap-3 min-[900px]:grid-cols-[2rem_minmax(0,1.6fr)_8rem_9.5rem_minmax(0,1.4fr)_2.75rem] min-[900px]:items-start">
               <span className="text-sm font-semibold text-muted-foreground min-[900px]:pt-3.5">#{index + 1}</span>
               <div>
                 <label className="mb-1 block text-xs font-medium text-muted-foreground min-[900px]:sr-only">Chất liệu</label>
                 {lock ? <p className="flex min-h-12 items-center gap-2 text-lg font-semibold"><MaterialDot name={lock.material_name} />{lock.material_name}</p> : (
                   <Combobox label={`Chất liệu việc ${index + 1}`} options={options} current={hidden(line)} value={line.materialId} onChange={(value) => patch(line.key, { materialId: value, hint: undefined })}
-                    placeholder={line.hint ? `Gợi ý: ${line.hint}` : "Chọn chất liệu"} invalid={Boolean(issue.material)} onCreate={addMaterial?.(line.key)} blockedNames={materials.filter((material) => !material.is_active).map((material) => material.name)} />
+                    placeholder={line.hint ? `Gợi ý: ${line.hint}` : "Chọn chất liệu"} invalid={Boolean(issue.material)} onCreate={addMaterial?.(line.key)} />
                 )}
                 {issue.material && <p className="mt-1 text-xs font-medium text-danger-fg">{issue.material}</p>}
               </div>
@@ -57,13 +65,13 @@ export function LinesEditor({ lines, onChange, materials, issues, locked, held, 
                 {issue.thickness && <p className="mt-1 text-xs font-medium text-danger-fg">{issue.thickness}</p>}
               </div>
               <div>
-                <label className="mb-1 block text-xs font-medium text-muted-foreground min-[900px]:sr-only">Số hình</label>
+                <label className="mb-1 block text-xs font-medium text-muted-foreground min-[900px]:sr-only">Số lượng</label>
                 {lock ? <p className="flex min-h-12 items-center text-lg font-semibold">× {line.quantity}</p> : (
                   <div className="flex items-center rounded-xl border border-border bg-input">
-                    <button type="button" className="flex h-12 w-11 items-center justify-center rounded-l-xl text-muted-foreground hover:bg-muted" aria-label="Giảm số hình" onClick={() => patch(line.key, { quantity: Math.max(1, line.quantity - 1) })}><Minus className="h-4 w-4" /></button>
-                    <input inputMode="numeric" aria-label="Số hình" className="h-12 w-full min-w-0 bg-transparent text-center text-base font-semibold tabular-nums outline-none" value={line.quantity || ""}
+                    <button type="button" className="flex h-12 w-11 items-center justify-center rounded-l-xl text-muted-foreground hover:bg-muted" aria-label="Giảm số lượng" onClick={() => patch(line.key, { quantity: Math.max(1, line.quantity - 1) })}><Minus className="h-4 w-4" /></button>
+                    <input inputMode="numeric" aria-label="Số lượng" className="h-12 w-full min-w-0 bg-transparent text-center text-base font-semibold tabular-nums outline-none" value={line.quantity || ""}
                       onChange={(event) => patch(line.key, { quantity: Number(event.target.value.replace(/\D/g, "")) })} />
-                    <button type="button" className="flex h-12 w-11 items-center justify-center rounded-r-xl text-muted-foreground hover:bg-muted" aria-label="Tăng số hình" onClick={() => patch(line.key, { quantity: line.quantity + 1 })}><Plus className="h-4 w-4" /></button>
+                    <button type="button" className="flex h-12 w-11 items-center justify-center rounded-r-xl text-muted-foreground hover:bg-muted" aria-label="Tăng số lượng" onClick={() => patch(line.key, { quantity: line.quantity + 1 })}><Plus className="h-4 w-4" /></button>
                   </div>
                 )}
                 {issue.quantity && <p className="mt-1 text-xs font-medium text-danger-fg">{issue.quantity}</p>}

@@ -1,4 +1,4 @@
-import { CheckCircle2, ClipboardX, CopyPlus, Pencil, Undo2, Ban, SearchX } from "lucide-react";
+import { CheckCircle2, ClipboardX, StickyNote, CopyPlus, Pencil, Undo2, Ban, SearchX } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Button } from "../../components/ui/Button";
@@ -6,14 +6,14 @@ import { Modal } from "../../components/ui/Modal";
 import { PERMISSIONS } from "../../lib/permissions";
 import { usePermissions } from "../../lib/session";
 import { useOrder, useOrderAction } from "./api";
-import { DuePill, linkButton, EmptyState, OrderStatusPill, ProgressBar } from "./components";
+import { DuePill, linkButton, EmptyState, OrderStatusPill, PriorityPill, ProgressBar } from "./components";
 import { FilesPanel } from "./FilesPanel";
 import { formatDate } from "../../lib/format";
-import { formatMm } from "./format";
+import { formatDay, formatMm } from "./format";
 import { History } from "./History";
 import { LineRow } from "./LineRow";
 import { useToast } from "./Toast";
-import type { CuttingLine, CuttingOrder } from "./types";
+import type { CuttingLine, CuttingOrder, Worker } from "./types";
 
 type Confirm = { kind: "release" | "unassign"; line: CuttingLine } | { kind: "recall" } | null;
 
@@ -58,6 +58,10 @@ function Detail({ order, material, thickness, offline }: { order: CuttingOrder; 
     release: (line: CuttingLine) => setConfirm({ kind: "release", line }),
     reopen: (line: CuttingLine) => run(lineAction(line, "reopen")),
     unassign: (line: CuttingLine) => setConfirm({ kind: "unassign", line }),
+    assign: (line: CuttingLine, worker: Worker) => run(lineAction(line, "assign"), { user_id: worker.id }, () => toast(`Đã giao việc ${line.no} cho ${worker.name}`)),
+    markDone: (line: CuttingLine) => run(lineAction(line, "mark-done"), undefined, () =>
+      toast(`Đã đánh dấu xong việc ${line.no}`, { action: { label: "Hoàn tác", run: () => action.mutate({ path: lineAction(line, "mark-open") }) } })),
+    markOpen: (line: CuttingLine) => run(lineAction(line, "mark-open"), undefined, () => toast(`Đã mở lại việc ${line.no}`)),
   };
   const close = () => setConfirm(null);
   const confirmed = (path: string, body?: unknown) => run(path, body, close);
@@ -69,6 +73,7 @@ function Detail({ order, material, thickness, offline }: { order: CuttingOrder; 
         <div className="flex flex-wrap items-center gap-2.5">
           <span className="font-mono text-base font-semibold text-accent">{order.code}</span>
           <OrderStatusPill status={order.status} />
+          <PriorityPill priority={order.priority} />
           <DuePill order={order} />
           <div className="ml-auto flex gap-2">
             {canWrite && live && <Link to={`/cutting/orders/${order.id}/edit`} className={linkButton.secondary}><Pencil className="h-4 w-4" />Sửa</Link>}
@@ -76,14 +81,19 @@ function Detail({ order, material, thickness, offline }: { order: CuttingOrder; 
             {canWrite && order.status === "RECALLED" && <Link to={`/cutting/new?from=${order.id}`} className={linkButton.secondary}><CopyPlus className="h-4 w-4" />Tạo lại</Link>}
           </div>
         </div>
-        <h2 className="mt-1.5 text-xl font-semibold leading-tight sm:text-2xl">{order.customer.name}</h2>
+        <h2 className="mt-1.5 text-xl font-semibold leading-tight sm:text-2xl">
+          {order.customer.name}
+          <span className="font-normal text-muted-foreground"> · {formatDay(order.ordered_on, true)}</span>
+          {order.customer.id === null && <span className="ml-2.5 inline-block rounded-full bg-muted px-2.5 py-1 align-middle text-xs font-semibold text-muted-foreground">Khách lẻ</span>}
+        </h2>
         <p className="mt-1 text-sm text-muted-foreground">
           {order.created_by.name} lập · {formatDate(order.created_at)}
-          {order.due_at && <> · hạn {formatDate(order.due_at)}</>}
+          {order.due_on && <> · hạn {formatDay(order.due_on, true)}</>}
         </p>
+        {order.note && <p className="mt-3 flex max-w-3xl items-start gap-2 whitespace-pre-wrap break-words text-[15px] leading-relaxed"><StickyNote className="mt-0.5 h-4 w-4 shrink-0 text-warning-fg" />{order.note}</p>}
         <div className="mt-3 flex max-w-2xl items-center gap-3">
           <ProgressBar done={order.progress.lines_done} total={order.progress.lines_total} className="h-2 flex-1" />
-          <span className="text-sm font-medium tabular-nums">{order.progress.lines_done}/{order.progress.lines_total} việc · {order.progress.qty_done}/{order.progress.qty_total} hình</span>
+          <span className="text-sm font-medium tabular-nums">{order.progress.lines_done}/{order.progress.lines_total} việc · SL {order.progress.qty_done}/{order.progress.qty_total}</span>
         </div>
         {order.status === "RECALLED" && (
           <div className="mt-4 flex gap-3 rounded-xl border border-danger-border bg-danger-bg p-3.5 text-sm text-danger-fg">
@@ -116,7 +126,7 @@ function Detail({ order, material, thickness, offline }: { order: CuttingOrder; 
         <div className="min-w-0 xl:col-start-1"><History orderId={order.id} /></div>
       </div>
 
-      <Modal open={confirm?.kind === "release"} onClose={close} title={confirm?.kind === "release" ? `Trả việc ${confirm.line.no}?` : ""} description="Chỉ trả khi chưa cắt hình nào.">
+      <Modal open={confirm?.kind === "release"} onClose={close} title={confirm?.kind === "release" ? `Trả việc ${confirm.line.no}?` : ""} description="Chỉ trả khi chưa bắt đầu cắt.">
         <div className="flex justify-end gap-3"><Button variant="ghost" onClick={close}>Giữ lại</Button>
           <Button loading={action.isPending} onClick={() => confirm?.kind === "release" && confirmed(lineAction(confirm.line, "release"))}>Trả việc</Button></div>
       </Modal>

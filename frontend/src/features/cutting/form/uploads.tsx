@@ -57,7 +57,7 @@ export function UploadZone({ uploads, onAdd, onRemove, onRetry, onView, disabled
       )}
       <ul className="mt-3 space-y-2">
         {uploads.map((item) => (
-          <li key={item.key} className="rounded-xl border border-border bg-card p-2.5">
+          <li key={item.key} className="animate-row-in rounded-xl border border-border bg-card p-2.5 motion-reduce:animate-none">
             <div className="flex items-center gap-3">
               <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-muted text-accent"><FileIcon className="h-5 w-5" /></span>
               <div className="min-w-0 flex-1">

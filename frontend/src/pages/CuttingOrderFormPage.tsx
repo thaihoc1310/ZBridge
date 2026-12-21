@@ -6,22 +6,22 @@ import { api, ApiError } from "../api/client";
 import { Button } from "../components/ui/Button";
 import { Modal } from "../components/ui/Modal";
 import { cn } from "../lib/cn";
-import { fromDatetimeLocalValue, toDatetimeLocalValue } from "../lib/format";
 import { PERMISSIONS } from "../lib/permissions";
 import { usePermissions } from "../lib/session";
 import { errorText, useCustomerOptions, useMaterials, useOrder } from "../features/cutting/api";
 import { combineDrawings, type Drawing, type Suggestion } from "../features/cutting/cad/dxfText";
 import { suggestFromFile } from "../features/cutting/cad/parse";
-import { EmptyState } from "../features/cutting/components";
+import { EmptyState, PRIORITIES } from "../features/cutting/components";
+import { formatDay, vnDate } from "../features/cutting/days";
 import { blankLine, fromServer, hasIssues, isBlank, toInput, validateLines, type DraftLine } from "../features/cutting/form/draft";
 import { Combobox } from "../features/cutting/form/Combobox";
 import { LinesEditor } from "../features/cutting/form/LinesEditor";
 import { findMaterial, Suggestions, suggestionKey } from "../features/cutting/form/Suggestions";
 import { UploadZone, useUploads } from "../features/cutting/form/uploads";
-import { vnDayAt, parseDecimal } from "../features/cutting/format";
+import { parseDecimal } from "../features/cutting/format";
 import { FileOverlay } from "../features/cutting/FilesPanel";
 import { useCreateMaterial } from "../features/cutting/MaterialsModal";
-import type { CuttingFile, CuttingOrder, OrderCreate, OrderRevise } from "../features/cutting/types";
+import type { CuttingFile, CuttingOrder, OrderCreate, OrderRevise, Priority } from "../features/cutting/types";
 
 function Section({ title, children, note }: { title: string; children: React.ReactNode; note?: string }) {
   return (
@@ -33,6 +33,8 @@ function Section({ title, children, note }: { title: string; children: React.Rea
   );
 }
 
+const WALK_IN = "walk-in"; // Combobox value standing for the typed-by-hand customer
+
 // Re-creating a recalled order carries over only what was not cut yet.
 const carried = (source?: CuttingOrder) => (source?.lines ?? []).filter((line) => line.status !== "DONE");
 
@@ -42,12 +44,18 @@ function Form({ order, source, onReload }: { order?: CuttingOrder; source?: Cutt
   const { can } = usePermissions();
   const [search] = useSearchParams();
   const customers = useCustomerOptions();
-  const materials = useMaterials(true); // includes deactivated ones: saved lines and suggestions may refer to them
+  const materials = useMaterials(true); // includes deleted ones still used by saved lines
   const createMaterial = useCreateMaterial();
   const canManage = can(PERMISSIONS.cuttingMaterialManage);
 
-  const [customerId, setCustomerId] = useState(order?.customer.id ?? source?.customer.id ?? search.get("customer") ?? "");
-  const [due, setDue] = useState(toDatetimeLocalValue(order?.due_at ?? (source?.due_at && new Date(source.due_at) > new Date() ? source.due_at : null)));
+  const base = order ?? source;
+  // A customer is either a listed one (id) or a walk-in typed by hand (name); never both.
+  const [customerId, setCustomerId] = useState(base ? base.customer.id ?? "" : search.get("customer") ?? "");
+  const [walkIn, setWalkIn] = useState(base && !base.customer.id ? base.customer.name : "");
+  const [orderedOn, setOrderedOn] = useState(base?.ordered_on ?? vnDate());
+  const [due, setDue] = useState(order ? order.due_on ?? "" : source?.due_on && source.due_on >= vnDate() ? source.due_on : "");
+  const [priority, setPriority] = useState<Priority>(base?.priority ?? 0);
+  const [note, setNote] = useState(base?.note ?? "");
   const [lines, setLines] = useState<DraftLine[]>(() => {
     if (order?.lines.length) return order.lines.map(fromServer);
     const left = carried(source).map((line) => ({ ...fromServer(line), key: crypto.randomUUID(), id: undefined }));
@@ -60,7 +68,8 @@ function Form({ order, source, onReload }: { order?: CuttingOrder; source?: Cutt
   const [confirmEmpty, setConfirmEmpty] = useState(false);
   const [confirmReload, setConfirmReload] = useState(false);
   const reloadButton = <Button variant="secondary" className="ml-auto shrink-0" onClick={() => setConfirmReload(true)}>Tải lại phiếu</Button>;
-  const [autoNote, setAutoNote] = useState("");
+  const [flash, setFlash] = useState<Record<string, number>>({});
+  const linesBox = useRef<HTMLDivElement>(null);
   const [submitted, setSubmitted] = useState(false);
   const [viewing, setViewing] = useState<CuttingFile | null>(null);
   const closeViewing = useCallback(() => setViewing(null), []);
@@ -98,33 +107,32 @@ function Form({ order, source, onReload }: { order?: CuttingOrder; source?: Cutt
   const totalQty = effective.reduce((sum, line) => sum + (line.quantity || 0), 0);
   const fileIds = files.uploads.flatMap((item) => (item.remote ? [item.remote.id] : []));
 
-  const apply = useCallback((items: Suggestion[]) => {
-    const all = materials.data ?? [];
-    setLines((current) => {
-      const next = current.every(isBlank) ? [] : [...current];
-      for (const item of items) {
-        const hit = findMaterial(all, item.material);
-        const match = hit?.is_active ? hit : undefined;
-        // Same material and thickness is one line: add the shapes instead of dropping them.
-        const at = match ? next.findIndex((line) => line.materialId === match.id && parseDecimal(line.thickness) === item.thickness) : -1;
-        if (at >= 0) next[at] = { ...next[at], quantity: (next[at].quantity || 0) + item.quantity };
-        else next.push({ ...blankLine(), materialId: match?.id ?? "", hint: match ? undefined : item.material, thickness: String(item.thickness).replace(".", ","), quantity: item.quantity });
-      }
-      return next.length ? next : current;
-    });
-    setApplied((prev) => {
-      const next = new Map(prev);
-      for (const item of items) next.set(suggestionKey(item), (next.get(suggestionKey(item)) ?? 0) + item.quantity);
-      return next;
-    });
-  }, [materials.data]);
+  // Taking a shape from the drawing (added or skipped) removes it from the suggestions.
+  const take = useCallback((items: Suggestion[]) => setApplied((prev) => {
+    const next = new Map(prev);
+    for (const item of items) next.set(suggestionKey(item), (next.get(suggestionKey(item)) ?? 0) + item.quantity);
+    return next;
+  }), []);
+  const apply = (items: Suggestion[], all: boolean) => {
+    const catalog = (materials.data ?? []).filter((material) => material.is_active);
+    const next = lines.every(isBlank) ? [] : [...lines];
+    const touched: string[] = [];
+    for (const item of items) {
+      const match = findMaterial(catalog, item.material);
+      // Same material and thickness is one line: add the shapes instead of dropping them.
+      const at = match ? next.findIndex((line) => line.materialId === match.id && parseDecimal(line.thickness) === item.thickness) : -1;
+      if (at >= 0) next[at] = { ...next[at], quantity: (next[at].quantity || 0) + item.quantity };
+      else next.push({ ...blankLine(), materialId: match?.id ?? "", hint: match ? undefined : item.material, thickness: String(item.thickness).replace(".", ","), quantity: item.quantity });
+      touched.push(next[at >= 0 ? at : next.length - 1].key);
+    }
+    if (!next.length) return;
+    setLines(next);
+    setFlash((prev) => { const out = { ...prev }; const stamp = Date.now(); touched.forEach((key, n) => { out[key] = stamp + n; }); return out; });
+    take(items);
+    if (all) requestAnimationFrame(() => linesBox.current?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "nearest" }));
+  };
 
-  // A fresh form starts from the drawing: fill the empty line list as soon as annotations are found.
-  useEffect(() => {
-    if (found.length && !order && lines.every(isBlank) && materials.data) { setAutoNote(`Đã tự thêm ${found.length} việc từ bản vẽ — kiểm tra lại trước khi đăng.`); apply(found); }
-  }, [found, lines, order, materials.data, apply]);
-
-  const snapshot = JSON.stringify([customerId, due, lines.map((line) => [line.id, line.materialId, line.thickness, line.quantity, line.note]), fileIds, reason]);
+  const snapshot = JSON.stringify([customerId, walkIn, orderedOn, due, priority, note, lines.map((line) => [line.id, line.materialId, line.thickness, line.quantity, line.note]), fileIds, reason]);
   const initial = useRef(snapshot);
   const dirty = snapshot !== initial.current && !submitted;
   useEffect(() => {
@@ -136,10 +144,12 @@ function Form({ order, source, onReload }: { order?: CuttingOrder; source?: Cutt
 
   const save = useMutation({
     mutationFn: () => {
-      const payload = { due_at: fromDatetimeLocalValue(due), lines: effective.map(toInput), file_ids: fileIds };
-      if (!order) return api<CuttingOrder>("/cutting/orders", { method: "POST", body: JSON.stringify({ ...payload, client_token: token.current, customer_id: customerId } satisfies OrderCreate) });
+      const payload = { ordered_on: orderedOn, due_on: due || null, priority, note: note.trim() || null, lines: effective.map(toInput), file_ids: fileIds };
+      const who = walkIn.trim() ? { customer_name: walkIn.trim() } : { customer_id: customerId };
+      if (!order) return api<CuttingOrder>("/cutting/orders", { method: "POST", body: JSON.stringify({ ...payload, ...who, client_token: token.current } satisfies OrderCreate) });
       const body: OrderRevise = { ...payload, expected_version: baseVersion, reason: reason.trim() || null };
-      if (customerId !== order.customer.id) body.customer_id = customerId;
+      const changed = "customer_name" in who ? order.customer.id !== null || who.customer_name !== order.customer.name : who.customer_id !== order.customer.id;
+      if (!inProgress && changed) Object.assign(body, who);
       return api<CuttingOrder>(`/cutting/orders/${order.id}/revise`, { method: "POST", body: JSON.stringify(body) });
     },
     onSuccess: (saved) => { setSubmitted(true); queryClient.setQueryData(["cutting", "order", saved.id], saved); void queryClient.invalidateQueries({ queryKey: ["cutting"] }); navigate(`/cutting/orders/${saved.id}`); },
@@ -151,8 +161,8 @@ function Form({ order, source, onReload }: { order?: CuttingOrder; source?: Cutt
 
   const submit = (skipConfirm = false) => {
     setShowErrors(true); setError(""); setConflict(false);
-    if (!customerPicked || hasIssues(issues) || files.uploading || files.failed) {
-      setError(!customerPicked ? "Chọn khách hàng trước khi đăng." : files.failed ? "Có tệp tải lên lỗi — thử lại hoặc bỏ tệp đó." : "Còn mục chưa hợp lệ — xem chỗ báo đỏ.");
+    if (!customerPicked || !orderedOn || hasIssues(issues) || files.uploading || files.failed) {
+      setError(!customerPicked ? "Chọn khách hàng hoặc nhập tên khách lẻ." : !orderedOn ? "Chọn ngày đặt hàng." : files.failed ? "Có tệp tải lên lỗi — thử lại hoặc bỏ tệp đó." : "Còn mục chưa hợp lệ — xem chỗ báo đỏ.");
       return;
     }
     if (!skipConfirm && !fileIds.length) { setConfirmEmpty(true); return; }
@@ -162,11 +172,14 @@ function Form({ order, source, onReload }: { order?: CuttingOrder; source?: Cutt
 
   const customerOptions = useMemo(() => {
     const list = (customers.data ?? []).map((item) => ({ value: item.id, label: item.name }));
-    return order && !list.some((item) => item.value === order.customer.id) ? [{ value: order.customer.id, label: order.customer.name }, ...list] : list;
+    return order?.customer.id && !list.some((item) => item.value === order.customer.id) ? [{ value: order.customer.id, label: order.customer.name }, ...list] : list;
   }, [customers.data, order]);
-  const customerName = customerOptions.find((item) => item.value === customerId)?.label;
+  const walkInName = walkIn.trim();
+  const customerName = walkInName || customerOptions.find((item) => item.value === customerId)?.label;
   // A customer id that is not among the loaded options (e.g. from ?customer=) counts as unselected.
-  const customerPicked = customers.data && !customerName ? "" : customerId;
+  const customerPicked = Boolean(customerName);
+  const walkInOption = walkInName ? { value: WALK_IN, label: walkInName, tag: "Khách lẻ" } : undefined;
+  const priorityHint = PRIORITIES[priority].hint;
   const verb = order ? "Lưu thay đổi" : "Đăng phiếu";
   const blocker = files.uploading ? "Đang tải tệp lên…" : "";
   const actions = (
@@ -184,42 +197,61 @@ function Form({ order, source, onReload }: { order?: CuttingOrder; source?: Cutt
         <div className="space-y-5">
           {error && <div role="alert" className="flex gap-3 rounded-xl border border-danger-border bg-danger-bg p-4 text-sm font-medium text-danger-fg"><TriangleAlert className="h-5 w-5 shrink-0" />{error}{conflict && onReload && reloadButton}</div>}
           {order && onReload && order.content_version !== baseVersion && !conflict && <div role="alert" className="flex gap-3 rounded-xl border border-warning-border bg-warning-bg p-4 text-sm font-medium text-warning-fg"><TriangleAlert className="h-5 w-5 shrink-0" />Phiếu vừa được người khác sửa. Lưu bây giờ sẽ bị từ chối — bấm Tải lại phiếu để lấy bản mới (phần đang sửa sẽ mất).{reloadButton}</div>}
-          <Section title="Khách hàng và hạn" note={inProgress ? "Đã có người nhận việc. Muốn đổi khách hãy thu hồi phiếu và tạo phiếu mới." : undefined}>
+          <Section title="Thông tin phiếu" note={inProgress ? "Đã có người nhận việc. Muốn đổi khách hãy thu hồi phiếu và tạo phiếu mới." : undefined}>
             <div className="grid gap-5 sm:grid-cols-2">
               <div>
                 <label className="mb-1.5 block text-sm font-medium">Khách hàng</label>
                 {inProgress && order
-                  ? <p className="flex min-h-12 items-center rounded-xl border border-border bg-muted/40 px-3.5 text-base font-semibold">{order.customer.name}</p>
-                  : <Combobox label="Khách hàng" options={customerOptions} value={customerId} onChange={setCustomerId} placeholder="Tìm khách hàng" invalid={showErrors && !customerPicked} />}
-                {showErrors && !customerPicked && <p className="mt-1 text-xs font-medium text-danger-fg">Chọn khách hàng</p>}
+                  ? <p className="flex min-h-12 items-center gap-2 rounded-xl border border-border bg-muted/40 px-3.5 text-base font-semibold">{order.customer.name}{!order.customer.id && <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-semibold text-muted-foreground">Khách lẻ</span>}</p>
+                  : <Combobox label="Khách hàng" options={customerOptions} value={walkInOption ? WALK_IN : customerId} current={walkInOption}
+                      onChange={(value) => { setCustomerId(value); setWalkIn(""); }} onCreate={(text) => { setWalkIn(text); setCustomerId(""); }}
+                      createLabel={(text) => `Dùng tên “${text}” (khách lẻ)`} placeholder="Tìm khách hàng hoặc nhập tên khách lẻ" invalid={showErrors && !customerPicked} />}
+                {showErrors && !customerPicked && <p className="mt-1 text-xs font-medium text-danger-fg">Chọn khách hàng hoặc nhập tên khách lẻ</p>}
               </div>
               <div>
-                <label className="mb-1.5 block text-sm font-medium" htmlFor="due-date">Hạn hoàn thành (giờ Việt Nam)</label>
-                <div className="flex gap-2">
-                  <input id="due-date" type="date" className="field min-h-12" value={due.slice(0, 10)} onChange={(event) => setDue(event.target.value ? `${event.target.value}T${due.slice(11) || "17:00"}` : "")} />
-                  <input type="time" aria-label="Giờ hạn" className="field min-h-12 w-32" value={due.slice(11)} disabled={!due} onChange={(event) => setDue(`${due.slice(0, 10)}T${event.target.value || "17:00"}`)} />
-                </div>
+                <label className="mb-1.5 block text-sm font-medium" htmlFor="ordered-on">Ngày đặt hàng</label>
+                <input id="ordered-on" type="date" required className="field min-h-12" value={orderedOn} onChange={(event) => setOrderedOn(event.target.value)} />
+                {showErrors && !orderedOn && <p className="mt-1 text-xs font-medium text-danger-fg">Chọn ngày đặt hàng</p>}
+              </div>
+              <div>
+                <label className="mb-1.5 block text-sm font-medium" htmlFor="due-date">Hạn</label>
+                <input id="due-date" type="date" className="field min-h-12" value={due} onChange={(event) => setDue(event.target.value)} />
                 <div className="mt-2 flex flex-wrap gap-2">
-                  {[["Hôm nay 17:00", 0], ["Ngày mai 17:00", 1]].filter(([, days]) => days || new Date(Date.now() + 7 * 3_600_000).getUTCHours() < 17).map(([label, days]) => (
-                    <button key={label} type="button" onClick={() => setDue(toDatetimeLocalValue(vnDayAt(Number(days), 17)))} className="min-h-10 rounded-full border border-border px-3.5 text-sm font-semibold hover:border-accent/40">{label}</button>
+                  {([["Hôm nay", 0], ["Ngày mai", 1]] as const).map(([label, days]) => (
+                    <button key={label} type="button" onClick={() => setDue(vnDate(days))} className="min-h-10 rounded-full border border-border px-3.5 text-sm font-semibold hover:border-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">{label}</button>
                   ))}
-                  {due && <button type="button" onClick={() => setDue("")} className="min-h-10 rounded-full px-3.5 text-sm font-semibold text-muted-foreground hover:text-danger-fg">Xóa hạn</button>}
+                  {due && <button type="button" onClick={() => setDue("")} className="min-h-10 rounded-full px-3.5 text-sm font-semibold text-muted-foreground hover:text-danger-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">Xóa hạn</button>}
                 </div>
+              </div>
+              <div>
+                <span id="priority-label" className="mb-1.5 block text-sm font-medium">Mức ưu tiên</span>
+                <div role="radiogroup" aria-labelledby="priority-label" className="grid grid-cols-3 gap-1 rounded-xl border border-border bg-input p-1">
+                  {PRIORITIES.map((item) => (
+                    <button key={item.value} type="button" role="radio" aria-checked={priority === item.value} onClick={() => setPriority(item.value)}
+                      className={cn("min-h-10 rounded-lg text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent", priority === item.value ? ["bg-accent-soft text-accent ring-accent/40", "bg-warning-bg text-warning-fg ring-warning-border", "bg-danger-bg text-danger-fg ring-danger-border"][item.value] + " ring-1 ring-inset" : "text-muted-foreground hover:bg-muted hover:text-foreground")}>{item.label}</button>
+                  ))}
+                </div>
+                <p className="mt-2 text-sm text-muted-foreground">{priorityHint}</p>
+              </div>
+              <div className="sm:col-span-2">
+                <label className="mb-1.5 block text-sm font-medium" htmlFor="order-note">Ghi chú phiếu <span className="font-normal text-muted-foreground">(không bắt buộc)</span></label>
+                <textarea id="order-note" rows={2} maxLength={2000} className="field resize-y py-2.5" value={note} onChange={(event) => setNote(event.target.value)} placeholder="Ví dụ: giao trước một nửa, khách tự đến lấy" />
               </div>
             </div>
           </Section>
 
           <Section title="Bản vẽ" note={inProgress ? "Đã có người nhận việc: thay bản vẽ thì thợ đang cắt sẽ thấy bản mới." : source ? `Đã chép các việc chưa cắt xong của ${source.code}; bản vẽ cũ không chép sang — tải bản vẽ mới lên.` : "Tệp DXF/DWG có ghi chú dạng “Inox 304 dày 2mm, SL:2” sẽ được tự đọc thành việc cắt."}>
             <UploadZone uploads={files.uploads} onAdd={files.add} onRemove={files.remove} onRetry={files.retry} onView={setViewing} />
-            {autoNote && <p className="mt-3 text-sm text-muted-foreground">{autoNote}</p>}
-            <div className="mt-3">
-              <Suggestions items={found} materials={materials.data ?? []} canManage={canManage} onApply={apply} onCreateMaterial={async (name) => { await createMaterial.mutateAsync(name); }} />
+            <div className="mt-3 empty:hidden">
+              <Suggestions items={found} materials={materials.data ?? []} canManage={canManage} onApply={apply} onSkip={take} onCreateMaterial={async (name) => { await createMaterial.mutateAsync(name); }} />
             </div>
           </Section>
 
-          <Section title="Việc cắt" note="Mỗi việc là một loại vật liệu và độ dày; số hình là số hình cần cắt. Hai việc cùng chất liệu, độ dày cần ghi chú khác nhau.">
-            <LinesEditor lines={effective} onChange={setLines} materials={materials.data ?? []} issues={issues} locked={locked} held={held} showErrors={showErrors} />
-          </Section>
+          <div ref={linesBox} className="scroll-mt-24 scroll-mb-28">
+            <Section title="Việc cắt" note="Mỗi việc là một loại vật liệu và độ dày; số lượng là số cái cần cắt. Hai việc cùng chất liệu, độ dày cần ghi chú khác nhau.">
+              <LinesEditor lines={effective} onChange={setLines} materials={materials.data ?? []} issues={issues} locked={locked} held={held} showErrors={showErrors} flash={flash} />
+            </Section>
+          </div>
 
           {order && <Section title="Lý do sửa"><input className="field min-h-12" value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Không bắt buộc, ví dụ: khách sửa độ dày" maxLength={300} aria-label="Lý do sửa" /></Section>}
         </div>
@@ -227,8 +259,8 @@ function Form({ order, source, onReload }: { order?: CuttingOrder; source?: Cutt
         <aside className="card hidden p-5 min-[1100px]:sticky min-[1100px]:top-24 min-[1100px]:block">
           <h2 className="text-lg font-semibold">Tóm tắt</h2>
           <dl className="mt-3 space-y-2.5 text-sm">
-            {[["Khách", customerName ?? "Chưa chọn"], ["Hạn", due ? fmtDue(due) : "Không hạn"], ["Số tệp", String(fileIds.length)], ["Số việc", String(effective.length)], ["Tổng số hình", String(totalQty)]].map(([term, value]) => (
-              <div key={term} className="flex justify-between gap-4"><dt className="text-muted-foreground">{term}</dt><dd className={cn("text-right font-semibold tabular-nums", term === "Khách" && !customerName && "text-muted-foreground")}>{value}</dd></div>
+            {[["Khách", customerName ? (walkInName ? `${customerName} (khách lẻ)` : customerName) : "Chưa chọn"], ["Ngày đặt", orderedOn ? formatDay(orderedOn, true) : "—"], ["Hạn", due ? formatDay(due, true) : "Không hạn"], ["Ưu tiên", PRIORITIES[priority].label], ["Số tệp", String(fileIds.length)], ["Số việc", String(effective.length)], ["Tổng số lượng", String(totalQty)]].map(([term, value]) => (
+              <div key={term} className="flex justify-between gap-4"><dt className="text-muted-foreground">{term}</dt><dd className={cn("min-w-0 break-words text-right font-semibold tabular-nums", term === "Khách" && !customerName && "text-muted-foreground")}>{value}</dd></div>
             ))}
           </dl>
           <div className="mt-5 flex gap-2">{actions}</div>
@@ -246,8 +278,6 @@ function Form({ order, source, onReload }: { order?: CuttingOrder; source?: Cutt
     </div>
   );
 }
-
-const fmtDue = (value: string) => `${value.slice(8, 10)}/${value.slice(5, 7)} · ${value.slice(11)}`;
 
 export function CuttingOrderFormPage() {
   const { id } = useParams();

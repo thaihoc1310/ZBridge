@@ -343,10 +343,13 @@ gpg -d /tmp/restore/cutting-files-YYYYmmdd-HHMMSS.tgz.gpg | \
 
 ### Lần deploy đầu có phiếu cắt
 
-- Migration `0035_cutting_orders` và `0036_cutting_change_notices` chạy tự động qua `migrate`.
+- Migration `0035_cutting_orders`, `0036_cutting_change_notices` và `0037_cutting_order_details` chạy tự
+  động qua `migrate`.
 - Role "Thợ cắt" / "Kỹ thuật cắt" **không seed sẵn**: admin tạo trong UI (quyền
   `cutting:read` + `cutting:work`, và `cutting:read` + `cutting:write`), rồi tạo mỗi máy cắt
   một tài khoản.
+  Danh sách "Giao cho thợ" của kỹ thuật là các tài khoản đang hoạt động có role chứa
+  `cutting:work` (role ADMIN có mọi quyền nên không nằm trong danh sách).
 - Danh mục chất liệu ban đầu trống; người có `cutting_material:manage` thêm trong trang Phiếu cắt.
 - Giới hạn tệp 50 MB đang cố định ở 3 nơi: `CUTTING_MAX_FILE_MB` (backend, mặc định 50),
   `frontend/src/features/cutting/form/uploads.tsx` và nginx `client_max_body_size 60m`.

@@ -1,6 +1,7 @@
-import { Check, HandMetal } from "lucide-react";
+import { Check, HandMetal, StickyNote } from "lucide-react";
 import { cn } from "../../lib/cn";
-import { DuePill, OrderStatusPill, ProgressBar, Spec } from "./components";
+import { DuePill, OrderStatusPill, PriorityPill, ProgressBar, Spec } from "./components";
+import { formatDay } from "./format";
 import type { CuttingOrder } from "./types";
 
 export function OrderCard({ order, mine, onSelect }: { order: CuttingOrder; mine: number; onSelect: () => void }) {
@@ -11,16 +12,21 @@ export function OrderCard({ order, mine, onSelect }: { order: CuttingOrder; mine
       type="button"
       onClick={onSelect}
       className={cn(
-        "group relative flex h-full w-full flex-col items-stretch justify-start rounded-xl border bg-card px-4 py-3.5 text-left shadow-card transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+        "group relative flex h-full w-full min-w-0 flex-col items-stretch justify-start rounded-xl border bg-card px-4 py-3.5 text-left shadow-card transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
         mine > 0 ? "border-accent" : "border-border hover:border-accent/50 hover:bg-accent-soft/30",
       )}
     >
       <div className="flex items-center gap-2">
         <span className="font-mono text-sm font-medium text-muted-foreground">{order.code}</span>
+        <PriorityPill priority={order.priority} />
         <span className="ml-auto" />
         {order.status === "OPEN" ? <DuePill order={order} /> : <OrderStatusPill status={order.status} />}
       </div>
-      <p className="mt-1 truncate text-base font-semibold leading-snug text-foreground">{order.customer.name}</p>
+      <p className="mt-1 flex min-w-0 items-baseline gap-2 text-base font-semibold leading-snug text-foreground">
+        <span className="min-w-0 truncate">{order.customer.name}</span>
+        <span className="shrink-0 text-sm font-normal tabular-nums text-muted-foreground">{formatDay(order.ordered_on)}</span>
+      </p>
+      {order.note && <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground"><StickyNote className="h-3.5 w-3.5 shrink-0" /><span className="truncate">{order.note}</span></p>}
       <ul className="mt-2 space-y-1 text-base font-medium">
         {shown.map((line) => (
           <li key={line.id} className="flex items-center gap-2">
