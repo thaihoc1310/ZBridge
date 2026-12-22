@@ -52,6 +52,8 @@ export function CadViewer({ file, onClose, className, fullscreen }: { file: Cutt
         if (cancelled || !box.current) return;
         const instance = new Viewer(box.current, { clearColor: new three.Color(dark ? BG_DARK : BG_LIGHT), autoResize: true, colorCorrection: true });
         viewer.current = instance;
+        // Browser zoom changes devicePixelRatio; the viewer only reads it once, so the drawing would turn blurry.
+        instance.Subscribe("resized", () => instance.GetRenderer()?.setPixelRatio(window.devicePixelRatio));
         await instance.Load({ url: blobUrl, fonts: [fontUrl] });
         if (cancelled) return;
         setLayers([...instance.GetLayers(true)].map((layer) => ({ ...layer, on: layer.visible })));
@@ -101,7 +103,8 @@ export function CadViewer({ file, onClose, className, fullscreen }: { file: Cutt
 
   return (
     <div className={cn("relative overflow-hidden rounded-xl border border-border bg-[#0b1220]", className)}>
-      <div ref={box} className={cn("absolute inset-0", dark ? "bg-[#0b1220]" : "bg-slate-50")} />
+      {/* dxf-viewer sets position:relative on its container, so the container must not be the absolute layer itself: it would collapse to 0 height and later resizes would be ignored. */}
+      <div className="absolute inset-0"><div ref={box} className={cn("h-full w-full", dark ? "bg-[#0b1220]" : "bg-slate-50")} /></div>
       {state === "ready" && (
         <div className="absolute right-3 top-3 z-10 flex gap-2">
           <button className={tool} onClick={fit} aria-label="Vừa khung"><Maximize className="h-4 w-4" /><span className={fullscreen ? "" : "hidden sm:inline"}>Vừa khung</span></button>
