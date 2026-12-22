@@ -17,7 +17,7 @@ người dùng ──HTTPS──▶ Cloudflare ──tunnel──▶ frontend:80
 | `postgres` | dữ liệu khách hàng, công nợ, người dùng | volume `postgres-data` |
 | `redis` | broker cho Celery + bộ đếm gộp cảnh báo | volume `redis-data` |
 | `migrate` | `alembic upgrade head` rồi thoát | one-shot, backend chờ nó xong |
-| `backend` | API FastAPI | |
+| `backend` | API FastAPI | volume `cutting-files` (bản vẽ phiếu cắt) |
 | `frontend` | nginx: web + proxy `/api` | listen 8080, chạy uid 101 |
 | `zalo-gateway` | nói chuyện với Zalo, giữ session | **chỉ 1 instance**, volume `zalo-session` |
 | `celery-worker` | gửi tin, nhắc công nợ, tag tên, dọn log | queue `celery` |
@@ -269,12 +269,12 @@ Cần `FPTAI_API_KEY` trong `.env.prod`. Chi phí đo bằng `backend/bench` kho
 `MENTION_CLASSIFICATION_STUCK`** về Telegram.
 
 Nội dung tin nhắn dùng làm ngữ cảnh chỉ lưu `MENTION_CONTEXT_RETENTION_HOURS` giờ
-(mặc định 24) rồi bị xoá tự động; riêng tin nguồn của vòng đang chạy được giữ lại
+(mặc định 168 = 7 ngày) rồi bị xoá tự động; riêng tin nguồn của vòng đang chạy được giữ lại
 đến khi task kết thúc.
 
 ## 9. Backup và phục hồi
 
-Backup gồm dump Postgres và gói session Zalo, nén rồi **mã hoá GPG AES-256**, sau
+Backup gồm dump Postgres, gói session Zalo và gói bản vẽ phiếu cắt, nén rồi **mã hoá GPG AES-256**, sau
 đó đẩy lên bucket S3 tương thích. Với Cloudflare R2 (10GB miễn phí, egress miễn phí):
 
 1. R2 → Create bucket, ví dụ `zbridge-backups`.
@@ -326,6 +326,36 @@ docker run --rm --env-file .env.prod -v /tmp/restore:/out rclone/rclone \
 gpg -d /tmp/restore/postgres-YYYYmmdd-HHMMSS.sql.gz.gpg | gunzip | \
   dc exec -T postgres psql -U zbridge -d zbridge
 ```
+
+### Phục hồi bản vẽ phiếu cắt
+
+Bản vẽ được đóng gói **mỗi ngày một lần** ở lượt backup tối (18:00 giờ VN), giữ
+`CUTTING_RETENTION_DAYS` (mặc định 7) ngày, cả ở máy lẫn trên bucket (script tự xoá gói cũ trên remote). Lấy gói `cutting-files-*` **mới nhất không cũ
+hơn** dump database vừa phục hồi: bản vẽ chỉ được thêm theo UUID nên gói mới hơn chỉ thừa
+tệp (vô hại); gói cũ hơn sẽ thiếu bản vẽ tải lên sau đó, và tải những tệp đó sẽ báo
+`CUTTING_FILE_MISSING` về Telegram.
+
+```bash
+gpg -d /tmp/restore/cutting-files-YYYYmmdd-HHMMSS.tgz.gpg | \
+  docker run --rm -i -v zbridge_cutting-files:/data alpine \
+  sh -c 'tar xzf - -C /data && chown -R 10001:10001 /data'
+```
+
+### Lần deploy đầu có phiếu cắt
+
+- Migration `0035_cutting_orders`, `0036_cutting_change_notices` và `0037_cutting_order_details` chạy tự
+  động qua `migrate`.
+- Role "Thợ cắt" / "Kỹ thuật cắt" **không seed sẵn**: admin tạo trong UI (quyền
+  `cutting:read` + `cutting:work`, và `cutting:read` + `cutting:write`), rồi tạo mỗi máy cắt
+  một tài khoản.
+  Danh sách "Giao cho thợ" của kỹ thuật là các tài khoản đang hoạt động có role chứa
+  `cutting:work` (role ADMIN có mọi quyền nên không nằm trong danh sách).
+- Danh mục chất liệu ban đầu trống; người có `cutting_material:manage` thêm trong trang Phiếu cắt.
+- Giới hạn tệp 50 MB đang cố định ở 3 nơi: `CUTTING_MAX_FILE_MB` (backend, mặc định 50),
+  `frontend/src/features/cutting/form/uploads.tsx` và nginx `client_max_body_size 60m`.
+  Muốn đổi thì đổi cả ba, nginx luôn lớn hơn backend.
+- Xem dung lượng bản vẽ: `sudo docker system df -v | grep cutting-files`. `backup.sh` báo
+  `DISK_LOW` khi ổ chứa backup dùng quá `DISK_ALERT_PERCENT` (mặc định 85%).
 
 ### Phục hồi session Zalo (để đỡ quét QR lại)
 

@@ -1,16 +1,16 @@
-@import url('https://fonts.googleapis.com/css2?family=Calistoga&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&family=Fira+Sans:wght@400;500;600;700&display=swap');
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 :root {
   color-scheme: light;
-  --background: 250 250 250;
+  --background: 248 250 252;
   --foreground: 15 23 42;
   --muted: 241 245 249;
-  --muted-foreground: 100 116 139;
-  --accent: 0 82 255;
-  --accent-secondary: 77 124 255;
+  --muted-foreground: 71 85 105;
+  --accent: 37 99 235;
+  --accent-secondary: 37 99 235;
   --accent-soft: 239 246 255;
   --border: 226 232 240;
   --card: 255 255 255;
@@ -37,12 +37,12 @@
   --code-number: 180 83 9;
   --code-keyword: 109 40 217;
   --code-punct: 100 116 139;
-  --shadow-card: 0 4px 18px rgba(15, 23, 42, 0.06);
-  --shadow-card-hover: 0 20px 35px rgba(15, 23, 42, 0.1);
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-card-hover: 0 1px 3px rgba(15, 23, 42, 0.08);
   --scrollbar: 203 213 225;
   color: rgb(var(--foreground));
   background: rgb(var(--background));
-  font-family: Inter, system-ui, sans-serif;
+  font-family: 'Fira Sans', system-ui, sans-serif;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
 }
@@ -54,7 +54,7 @@
   --muted: 24 24 24;
   --muted-foreground: 161 161 170;
   --accent: 59 130 246;
-  --accent-secondary: 96 165 250;
+  --accent-secondary: 59 130 246;
   --accent-soft: 23 23 23;
   --border: 38 38 38;
   --card: 17 17 17;
@@ -81,8 +81,8 @@
   --code-number: 252 211 77;
   --code-keyword: 196 181 253;
   --code-punct: 113 113 122;
-  --shadow-card: 0 8px 28px rgba(0, 0, 0, 0.55);
-  --shadow-card-hover: 0 20px 40px rgba(0, 0, 0, 0.7);
+  --shadow-card: none;
+  --shadow-card-hover: none;
   --scrollbar: 64 64 64;
 }
 
@@ -94,23 +94,20 @@ button, input, textarea, select { font: inherit; }
 
 @layer components {
   .field {
-    @apply min-h-10 w-full rounded-xl border border-border bg-input px-4 text-sm text-foreground outline-none transition placeholder:text-muted-foreground focus:border-accent focus:ring-2 focus:ring-accent-soft;
+    @apply min-h-10 w-full rounded-lg border border-border bg-input px-3.5 text-sm text-foreground outline-none transition placeholder:text-muted-foreground focus:border-accent focus:ring-2 focus:ring-accent-soft;
   }
   input.field[type="datetime-local"] {
     @apply min-h-11 font-medium;
     color-scheme: inherit;
   }
   .card {
-    @apply rounded-2xl border border-border bg-card shadow-card;
+    @apply rounded-xl border border-border bg-card shadow-card;
   }
   .eyebrow {
-    @apply inline-flex items-center gap-2 rounded-full border border-info-border bg-accent-soft px-3 py-1.5 font-mono text-[10px] uppercase tracking-[.15em] text-accent;
+    @apply inline-flex items-center gap-2 text-xs font-medium text-muted-foreground;
   }
   .gradient-text {
-    background: linear-gradient(90deg, rgb(var(--accent)), rgb(var(--accent-secondary)));
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
+    color: rgb(var(--accent));
   }
   .dot-grid {
     background-image: radial-gradient(circle, color-mix(in srgb, rgb(var(--inverse-fg)) 18%, transparent) 1px, transparent 1px);

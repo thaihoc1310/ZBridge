@@ -144,7 +144,7 @@ export function RoleModal({ role, open, onClose }: Props) {
               const allChosen = codes.every((code) => chosen.has(code));
               return (
                 <fieldset key={category} className="rounded-xl border border-border p-4">
-                  <legend className="flex items-center gap-2 px-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  <legend className="flex items-center gap-2 px-1 text-xs font-semibold text-muted-foreground">
                     <ShieldCheck className="h-3.5 w-3.5 text-accent" />{category}
                   </legend>
                   <button
@@ -175,7 +175,7 @@ export function RoleModal({ role, open, onClose }: Props) {
                         />
                         <span className="min-w-0 flex-1">
                           <span className="block truncate">{permission.name}</span>
-                          <span className="block truncate font-mono text-[10px] text-muted-foreground">{permission.code}</span>
+                          <span className="block truncate font-mono text-xs text-muted-foreground">{permission.code}</span>
                         </span>
                       </label>
                     ))}

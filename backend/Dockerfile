@@ -10,9 +10,12 @@ RUN python -m pip install --no-cache-dir --upgrade pip==26.2 \
 COPY alembic.ini ./
 COPY alembic ./alembic
 
-# Run unprivileged: many clusters reject root containers outright, and nothing
-# here needs write access outside /tmp.
-RUN useradd --create-home --uid 10001 zbridge && chown -R zbridge:zbridge /app
+# Run unprivileged: many clusters reject root containers outright. Only /tmp and
+# the cutting-files volume are written; creating the mount point owned by this
+# user lets a fresh named volume inherit that ownership.
+RUN useradd --create-home --uid 10001 zbridge \
+    && mkdir -p /data/cutting-files \
+    && chown -R zbridge:zbridge /app /data/cutting-files
 USER 10001
 
 # Migrations are NOT run here on purpose: with more than one replica two

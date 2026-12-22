@@ -1,5 +1,4 @@
 import { useQuery } from "@tanstack/react-query";
-import { motion } from "framer-motion";
 import { ArrowUpRight, Bot, MessageSquareText, UsersRound, XCircle } from "lucide-react";
 import { Link } from "react-router-dom";
 import { api } from "../api/client";
@@ -9,11 +8,12 @@ import { StatusBadge } from "../components/ui/StatusBadge";
 import { DashboardCharts } from "../features/dashboard/DashboardCharts";
 import { HealthStrip } from "../features/dashboard/HealthStrip";
 import { PERMISSIONS } from "../lib/permissions";
-import { usePermissions } from "../lib/session";
+import { useIsAdmin, usePermissions } from "../lib/session";
 
 export function DashboardPage() {
   const { data, isLoading } = useQuery({ queryKey: ["dashboard"], queryFn: () => api<Dashboard>("/dashboard"), refetchInterval: 30_000 });
   const { can } = usePermissions();
+  const admin = useIsAdmin();
   // Only link where the role can actually follow.
   const customersLink = can(PERMISSIONS.customerRead);
   const activityLink = can(PERMISSIONS.activityRead);
@@ -38,26 +38,25 @@ export function DashboardPage() {
     { label: "Thất bại hôm nay", value: data?.failed_today ?? "—", sub: activityLink ? "Bấm để kiểm tra" : "Trong hôm nay", icon: XCircle, to: activityLink ? "/activity?status=FAILED&date=today" : undefined },
   ];
   return (
-    <div className="mx-auto max-w-7xl">
-      <PageHeader eyebrow="Small business automation" title="Zalo Bot" highlight="Dashboard" description="Trung tâm quản trị giúp doanh nghiệp nhỏ tự động hóa công việc lặp lại trong các nhóm Zalo." />
-      <motion.div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" initial="hidden" animate="visible" variants={{ hidden: {}, visible: { transition: { staggerChildren: .08 } } }}>
+    <div>
+      <PageHeader title="Tổng quan" description="Tình trạng bot và hoạt động gửi tin hôm nay." />
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {cards.map(({ label, value, sub, subTone, icon: Icon, status, to }) => (
-          <motion.article key={label} variants={{ hidden: { opacity: 0, y: 18 }, visible: { opacity: 1, y: 0 } }} className={`card group relative overflow-hidden px-4 py-3.5 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-card-hover ${to ? "cursor-pointer" : ""}`}>
+          <article key={label} className={`card relative px-4 py-3.5 transition-colors duration-150 ${to ? "cursor-pointer hover:border-accent/40" : ""}`}>
             {to && <Link to={to} className="absolute inset-0 z-10" aria-label={`Mở ${label}`} />}
-            <div className="absolute inset-0 bg-gradient-to-br from-accent/[.035] to-transparent opacity-0 transition-opacity group-hover:opacity-100" />
-            <div className="relative flex items-center justify-between gap-3"><p className="text-sm font-medium text-muted-foreground">{label}</p><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-accent to-accent-secondary text-white shadow-sm"><Icon className="h-3.5 w-3.5" /></span></div>
-            <div className="relative mt-2.5">{status && data ? <StatusBadge status={String(value)} /> : <p className="font-display text-2xl leading-none">{isLoading ? "···" : value}</p>}{sub && <p className={`mt-1 text-[11px] ${subTone === "up" ? "text-success-fg" : subTone === "down" ? "text-danger-fg" : "text-muted-foreground"}`}>{sub}</p>}</div>
-          </motion.article>
+            <div className="flex items-center justify-between gap-3"><p className="text-sm font-medium text-muted-foreground">{label}</p><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent"><Icon className="h-3.5 w-3.5" /></span></div>
+            <div className="mt-2.5">{status && data ? <StatusBadge status={String(value)} /> : <p className="text-2xl font-semibold leading-none">{isLoading ? "···" : value}</p>}{sub && <p className={`mt-1 text-xs ${subTone === "up" ? "text-success-fg" : subTone === "down" ? "text-danger-fg" : "text-muted-foreground"}`}>{sub}</p>}</div>
+          </article>
         ))}
-      </motion.div>
+      </div>
 
-      <HealthStrip data={data} />
+      {admin && <HealthStrip data={data} />}
 
-      <DashboardCharts data={data} />
+      <DashboardCharts data={data} showAi={admin} />
 
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
-        {customersLink && <Link to="/customers" className="card group flex items-center justify-between px-4 py-3.5 transition hover:border-accent/30 hover:shadow-card-hover"><span><span className="text-sm font-semibold">Mở danh sách khách hàng</span><span className="mt-0.5 block text-xs text-muted-foreground">Công nợ, hồ sơ và cấu hình tự động hóa</span></span><ArrowUpRight className="text-muted-foreground transition group-hover:-translate-y-1 group-hover:translate-x-1 group-hover:text-accent" /></Link>}
-        {toolsLink && <Link to="/tools" className="card group flex items-center justify-between px-4 py-3.5 transition hover:border-accent/30 hover:shadow-card-hover"><span><span className="text-sm font-semibold">Mở công cụ</span><span className="mt-0.5 block text-xs text-muted-foreground">Tag tự động, nhắc công nợ và tiện ích Google Drive</span></span><ArrowUpRight className="text-muted-foreground transition group-hover:-translate-y-1 group-hover:translate-x-1 group-hover:text-accent" /></Link>}
+        {customersLink && <Link to="/customers" className="card group flex items-center justify-between px-4 py-3.5 transition-colors duration-150 hover:border-accent/40"><span><span className="text-sm font-semibold">Mở danh sách khách hàng</span><span className="mt-0.5 block text-xs text-muted-foreground">Công nợ, hồ sơ và cấu hình tự động hóa</span></span><ArrowUpRight className="text-muted-foreground transition-colors group-hover:text-accent" /></Link>}
+        {toolsLink && <Link to="/tools" className="card group flex items-center justify-between px-4 py-3.5 transition-colors duration-150 hover:border-accent/40"><span><span className="text-sm font-semibold">Mở công cụ</span><span className="mt-0.5 block text-xs text-muted-foreground">Tag tự động, nhắc công nợ và tiện ích Google Drive</span></span><ArrowUpRight className="text-muted-foreground transition-colors group-hover:text-accent" /></Link>}
       </div>
     </div>
   );

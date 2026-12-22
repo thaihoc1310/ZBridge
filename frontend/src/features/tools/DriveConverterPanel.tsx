@@ -202,10 +202,10 @@ export function DriveConverterPanel() {
   if (!oauth.data.connected)
     return (
       <div className="flex min-h-72 flex-col items-center justify-center text-center">
-        <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-accent-soft text-accent">
+        <span className="flex h-14 w-14 items-center justify-center rounded-xl bg-accent-soft text-accent">
           <LogIn className="h-6 w-6" />
         </span>
-        <h3 className="mt-4 font-display text-2xl">Kết nối Google Drive</h3>
+        <h3 className="mt-4 text-base font-semibold">Kết nối Google Drive</h3>
         <p className="mt-2 max-w-lg text-sm text-muted-foreground">
           Đăng nhập tài khoản đang sở hữu hoặc có quyền chỉnh sửa folder. ZBridge
           sẽ xin quyền Drive để tạo Google Sheet và chuyển file XLSX vào Trash.
@@ -373,7 +373,7 @@ export function DriveConverterPanel() {
       <div className="space-y-5">
         <div className="py-3 text-center">
           <CheckCircle2 className="mx-auto h-12 w-12 text-success-fg" />
-          <h3 className="mt-3 font-display text-2xl">Đã hoàn thành</h3>
+          <h3 className="mt-3 text-base font-semibold">Đã hoàn thành</h3>
           <p className="mt-2 text-sm text-muted-foreground">
             Thành công {data.converted_files} · lỗi {data.failed_files} · bỏ qua{" "}
             {data.skipped_files}
@@ -549,7 +549,7 @@ export function DriveConverterPanel() {
                         <span className="block truncate text-sm">
                           {item.source_name}
                         </span>
-                        <span className="text-[11px] text-muted-foreground">
+                        <span className="text-xs text-muted-foreground">
                           {formatBytes(item.size_bytes)}
                           {!item.can_download
                             ? " · Không có quyền tải"
@@ -598,7 +598,7 @@ function Working({ title, text }: { title: string; text: string }) {
   return (
     <div className="flex min-h-72 flex-col items-center justify-center text-center">
       <LoaderCircle className="h-10 w-10 animate-spin text-accent" />
-      <h3 className="mt-4 font-display text-xl">{title}</h3>
+      <h3 className="mt-4 text-base font-semibold">{title}</h3>
       <p className="mt-2 max-w-md text-sm text-muted-foreground">{text}</p>
     </div>
   );

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ArrowUpRight, AtSign, BellRing, CalendarDays, CheckCircle2, Clock3, Copy, ExternalLink, FileSpreadsheet, IdCard, MessageSquareText, Pencil, ReceiptText, Send, UsersRound, WalletCards, XCircle, type LucideIcon } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, AtSign, BellRing, CheckCircle2, Clock3, ExternalLink, FileSpreadsheet, MessageSquareText, Pencil, ReceiptText, Scissors, Send, UsersRound, WalletCards, XCircle, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api, ApiError } from "../api/client";
@@ -8,6 +8,7 @@ import { Button } from "../components/ui/Button";
 import { LoadingOverlay } from "../components/ui/LoadingOverlay";
 import { Modal } from "../components/ui/Modal";
 import { StatusBadge } from "../components/ui/StatusBadge";
+import { CustomerCuttingModal } from "../features/cutting/CustomerCuttingModal";
 import { DebtConfirmModal, DebtStatusOptions, DebtFileEditorModal, LastPaidEditorModal, NoteEditorModal, type DebtConfirmation } from "../features/customers/CustomerFields";
 import { DebtReminderModal } from "../features/debt-reminders/DebtReminderModal";
 import { ManualDebtReminderModal } from "../features/debt-reminders/ManualDebtReminderModal";
@@ -23,6 +24,7 @@ export function CustomerDetailPage() {
   const [composerOpen, setComposerOpen] = useState(false);
   const [mentionOpen, setMentionOpen] = useState(false);
   const [debtReminderOpen, setDebtReminderOpen] = useState(false);
+  const [cuttingOpen, setCuttingOpen] = useState(false);
   const [manualDebtReminderOpen, setManualDebtReminderOpen] = useState(false);
   const [noteOpen, setNoteOpen] = useState(false);
   const [debtFileOpen, setDebtFileOpen] = useState(false);
@@ -42,13 +44,13 @@ export function CustomerDetailPage() {
     onError: (error) => { setComposerOpen(false); setResult(error instanceof ApiError ? error : new ApiError("UNKNOWN_ERROR", "Không thể gửi tin nhắn.", 500)); },
   });
 
-  if (customer.isLoading) return <div className="mx-auto max-w-7xl"><div className="h-9 w-48 animate-pulse rounded-xl bg-muted" /><div className="mt-8 space-y-6"><div className="h-72 animate-pulse rounded-2xl bg-muted" /><div className="h-48 animate-pulse rounded-2xl bg-muted" /></div></div>;
-  if (!customer.data) return <div className="mx-auto max-w-3xl py-24 text-center"><XCircle className="mx-auto h-12 w-12 text-red-500" /><h1 className="mt-5 font-display text-3xl">Không tìm thấy khách hàng</h1><Link to="/customers" className="mt-5 inline-block text-sm font-semibold text-accent">Quay lại danh sách</Link></div>;
+  if (customer.isLoading) return <div><div className="h-9 w-48 animate-pulse rounded-xl bg-muted" /><div className="mt-8 space-y-6"><div className="h-72 animate-pulse rounded-xl bg-muted" /><div className="h-48 animate-pulse rounded-xl bg-muted" /></div></div>;
+  if (!customer.data) return <div className="mx-auto max-w-3xl py-24 text-center"><XCircle className="mx-auto h-12 w-12 text-red-500" /><h1 className="mt-5 text-2xl font-semibold">Không tìm thấy khách hàng</h1><Link to="/customers" className="mt-5 inline-block text-sm font-semibold text-accent">Quay lại danh sách</Link></div>;
   const item = customer.data;
 
-  return <div className="mx-auto max-w-7xl">
+  return <div>
     <Link to="/customers" className="mb-5 inline-flex items-center gap-2 text-sm font-medium text-muted-foreground transition hover:text-accent"><ArrowLeft className="h-4 w-4" />Danh sách khách hàng</Link>
-    <header className="mb-7 flex items-center gap-4"><span className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-gradient-to-br from-accent-soft to-accent/20 font-display text-xl text-accent">{item.avatar_url ? <img src={item.avatar_url} alt="" className="h-full w-full object-cover" /> : initials(item.name)}</span><div><div className="mb-2"><StatusBadge status={item.is_available ? "available" : "unavailable"} /></div><h1 className="font-display text-3xl sm:text-4xl">{item.name}</h1></div></header>
+    <header className="mb-7 flex items-center gap-4"><span className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-accent-soft text-base font-semibold text-accent">{item.avatar_url ? <img src={item.avatar_url} alt="" className="h-full w-full object-cover" /> : initials(item.name)}</span><div className="min-w-0"><div className="mb-2 flex flex-wrap items-center gap-2.5"><StatusBadge status={item.is_available ? "available" : "unavailable"} /><span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground"><UsersRound className="h-4 w-4" />{item.member_count.toLocaleString("vi-VN")} thành viên</span></div><h1 className="text-2xl font-semibold">{item.name}</h1>{!item.is_available && <p className="mt-1.5 text-sm text-warning-fg">Bot hiện không còn ở trong nhóm Zalo này. Thông tin khách hàng vẫn được giữ nguyên.</p>}</div></header>
 
     <div className="space-y-6">
       <section className="card p-6 sm:p-8">
@@ -78,20 +80,10 @@ export function CustomerDetailPage() {
           {can(PERMISSIONS.messageSend) && <CustomerAction icon={MessageSquareText} title="Gửi tin nhắn" description="Soạn và gửi tin nhắn văn bản vào nhóm" onClick={() => setComposerOpen(true)} disabled={!item.is_available} primary />}
           {can(PERMISSIONS.mentionRead) && <CustomerAction icon={AtSign} title="Tag tên tự động" description="Tag lại người được chọn sau một khoảng chờ" onClick={() => setMentionOpen(true)} disabled={!item.is_available} />}
           {can(PERMISSIONS.debtReminderRead) && <CustomerAction icon={ReceiptText} title="Nhắc thanh toán công nợ" description="Gửi ảnh Google Sheet, link và nội dung nhắc hàng tháng" onClick={() => setDebtReminderOpen(true)} disabled={!item.is_available} />}
+          {can(PERMISSIONS.cuttingRead) && <CustomerAction icon={Scissors} title="Phiếu cắt" description="Xem phiếu cắt của khách này và tạo phiếu mới" onClick={() => setCuttingOpen(true)} />}
           {can(PERMISSIONS.debtReminderSend) && <CustomerAction icon={BellRing} title="Nhắc công nợ ngay" description={!item.has_debt ? "Khách hàng đã thanh toán" : !item.debt_file_url ? "Cần thêm file công nợ trước khi gửi" : "Gửi ngay ảnh, link và nội dung nhắc đã cấu hình"} onClick={() => setManualDebtReminderOpen(true)} disabled={!item.is_available || !item.has_debt || !item.debt_file_url} />}
         </div>
         <div className="mt-5 rounded-xl border border-dashed border-border bg-muted/40 px-4 py-3 text-center text-xs text-muted-foreground">Các chức năng mới sẽ được bổ sung tại đây.</div>
-      </section>
-
-      <section className="card p-6 sm:p-8">
-        <SectionTitle title="Thông tin nhóm" description="Dữ liệu kỹ thuật được cập nhật từ lần đồng bộ Zalo gần nhất." />
-        <dl className="mt-6 grid gap-6 sm:grid-cols-2 xl:grid-cols-4">
-          <Detail icon={IdCard} label="Zalo Group ID"><div className="flex items-center gap-2"><span className="min-w-0 truncate font-mono text-xs">{item.zalo_group_id}</span><button className="shrink-0 rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-accent" onClick={() => void navigator.clipboard.writeText(item.zalo_group_id)} title="Sao chép"><Copy className="h-3.5 w-3.5" /></button></div></Detail>
-          <Detail icon={UsersRound} label="Thành viên"><span className="text-sm font-semibold">{item.member_count.toLocaleString("vi-VN")}</span></Detail>
-          <Detail icon={Clock3} label="Đồng bộ gần nhất"><span className="text-sm font-semibold">{formatDate(item.last_synced_at)}</span></Detail>
-          <Detail icon={CalendarDays} label="Ngày phát hiện"><span className="text-sm font-semibold">{formatDate(item.created_at)}</span></Detail>
-        </dl>
-        {!item.is_available && <div className="mt-6 rounded-xl border border-warning-border bg-warning-bg p-4 text-xs leading-relaxed text-warning-fg">Bot hiện không còn ở trong nhóm Zalo này. Thông tin khách hàng vẫn được giữ nguyên.</div>}
       </section>
     </div>
 
@@ -102,6 +94,7 @@ export function CustomerDetailPage() {
     </Modal>
 
     <ResultModal result={result} onClose={() => setResult(null)} />
+    <CustomerCuttingModal open={cuttingOpen} onClose={() => setCuttingOpen(false)} customerId={id} customerName={item.name} />
     <MentionAutomationModal open={mentionOpen} onClose={() => setMentionOpen(false)} customerId={id} customerName={item.name} />
     <DebtReminderModal open={debtReminderOpen} onClose={() => setDebtReminderOpen(false)} customerId={id} customerName={item.name} hasDebtFile={Boolean(item.debt_file_url)} hasDebt={item.has_debt} />
     <ManualDebtReminderModal open={manualDebtReminderOpen} onClose={() => setManualDebtReminderOpen(false)} customerId={id} customerName={item.name} debtFileUrl={item.debt_file_url} />
@@ -122,12 +115,9 @@ function EditButton({ label, onClick }: { label: string; onClick: () => void }) 
 }
 
 function CustomerAction({ icon: Icon, title, description, onClick, disabled, primary = false }: { icon: LucideIcon; title: string; description: string; onClick: () => void; disabled?: boolean; primary?: boolean }) {
-  return <button disabled={disabled} onClick={onClick} className={`group flex min-h-20 w-full items-center gap-4 rounded-xl border p-4 text-left transition-all disabled:cursor-not-allowed disabled:opacity-50 ${primary ? "border-info-border bg-info-bg hover:border-accent/30 hover:bg-accent-soft" : "border-border bg-card hover:border-accent/30 hover:bg-muted/50"}`}><span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${primary ? "bg-gradient-to-br from-accent to-accent-secondary text-white shadow-sm" : "bg-muted text-foreground"}`}><Icon className="h-5 w-5" /></span><span className="min-w-0 flex-1"><span className="block text-sm font-semibold">{title}</span><span className="mt-1 block text-xs leading-relaxed text-muted-foreground">{description}</span></span><ArrowUpRight className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-accent" /></button>;
+  return <button disabled={disabled} onClick={onClick} className={`group flex min-h-20 w-full items-center gap-4 rounded-xl border p-4 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${primary ? "border-info-border bg-info-bg hover:border-accent/30 hover:bg-accent-soft" : "border-border bg-card hover:border-accent/30 hover:bg-muted/50"}`}><span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${primary ? "bg-accent text-white" : "bg-muted text-foreground"}`}><Icon className="h-5 w-5" /></span><span className="min-w-0 flex-1"><span className="block text-sm font-semibold">{title}</span><span className="mt-1 block text-xs leading-relaxed text-muted-foreground">{description}</span></span><ArrowUpRight className="h-4 w-4 shrink-0 text-muted-foreground group-hover:text-accent" /></button>;
 }
 
-function Detail({ icon: Icon, label, children }: { icon: LucideIcon; label: string; children: React.ReactNode }) {
-  return <div className="flex gap-3"><span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent"><Icon className="h-4 w-4" /></span><div className="min-w-0"><dt className="text-xs text-muted-foreground">{label}</dt><dd className="mt-1 min-w-0">{children}</dd></div></div>;
-}
 
 function ResultModal({ result, onClose }: { result: DeliveryLog | ApiError | null; onClose: () => void }) {
   const success = result && !(result instanceof ApiError) && result.status === "SENT";

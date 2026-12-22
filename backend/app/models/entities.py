@@ -2,19 +2,23 @@ from __future__ import annotations
 
 import enum
 import uuid
-from datetime import datetime, time
+from datetime import date, datetime, time
+from decimal import Decimal
 
 from sqlalchemy import (
     JSON,
     BigInteger,
     Boolean,
     CheckConstraint,
+    Date,
     DateTime,
     Enum,
     Float,
     ForeignKey,
     Index,
     Integer,
+    Numeric,
+    SmallInteger,
     String,
     Text,
     Time,
@@ -124,6 +128,18 @@ class DriveConversionItemStatus(enum.StrEnum):
     CONVERTED = "CONVERTED"
     FAILED = "FAILED"
     SKIPPED = "SKIPPED"
+
+
+class CuttingOrderStatus(enum.StrEnum):
+    OPEN = "OPEN"
+    DONE = "DONE"
+    RECALLED = "RECALLED"
+
+
+class CuttingLineStatus(enum.StrEnum):
+    OPEN = "OPEN"
+    CLAIMED = "CLAIMED"
+    DONE = "DONE"
 
 
 class TimestampMixin:
@@ -830,3 +846,170 @@ class DriveConversionItem(TimestampMixin, Base):
     processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     job: Mapped[DriveConversionJob] = relationship(back_populates="items")
+
+
+class CuttingMaterial(TimestampMixin, Base):
+    __tablename__ = "cutting_materials"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
+    #: Letters and digits only, casefolded, so "Inox 304" and "INOX-304." collide.
+    name_key: Mapped[str] = mapped_column(String(100), unique=True, nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+
+
+class CuttingOrder(TimestampMixin, Base):
+    __tablename__ = "cutting_orders"
+    __table_args__ = (
+        CheckConstraint("priority BETWEEN 0 AND 2", name="ck_cutting_orders_priority"),
+        Index("ix_cutting_orders_status_due", "status", "due_on"),
+        Index("ix_cutting_orders_status_completed", "status", "completed_at"),
+        Index("ix_cutting_orders_status_recalled", "status", "recalled_at"),
+        Index("ix_cutting_orders_customer_id", "customer_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    number: Mapped[int] = mapped_column(Integer, unique=True, nullable=False)
+    client_token: Mapped[uuid.UUID | None] = mapped_column(Uuid, unique=True)
+    #: NULL for a walk-in customer typed by name ("khách lẻ").
+    customer_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("customers.id", ondelete="RESTRICT")
+    )
+    customer_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    #: Vietnam calendar day the customer ordered; defaults to the day the order was created.
+    ordered_on: Mapped[date] = mapped_column(Date, nullable=False)
+    #: 0 thường, 1 ưu tiên, 2 gấp; open orders list by priority, then due day.
+    priority: Mapped[int] = mapped_column(
+        SmallInteger, default=0, server_default="0", nullable=False
+    )
+    note: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[CuttingOrderStatus] = mapped_column(
+        Enum(CuttingOrderStatus, native_enum=False, length=16),
+        default=CuttingOrderStatus.OPEN,
+        nullable=False,
+    )
+    #: Bumped on every change to the order or its lines; clients echo it back.
+    version: Mapped[int] = mapped_column(Integer, default=1, server_default="1", nullable=False)
+    # Bumped only by an engineer's edit, so edits and claims made from a stale screen are
+    # refused without cutters' claims and Xong making every screen stale.
+    content_version: Mapped[int] = mapped_column(
+        Integer, default=1, server_default="1", nullable=False
+    )
+    #: Line numbers are never reused, even after a line is removed.
+    next_line_no: Mapped[int] = mapped_column(
+        Integer, default=1, server_default="1", nullable=False
+    )
+    #: Vietnam calendar day; late once that day has passed.
+    due_on: Mapped[date | None] = mapped_column(Date)
+    created_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="SET NULL")
+    )
+    created_by_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    recalled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    recalled_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="SET NULL")
+    )
+    recalled_by_name: Mapped[str | None] = mapped_column(String(255))
+    recall_reason: Mapped[str | None] = mapped_column(Text)
+
+    lines: Mapped[list[CuttingLine]] = relationship(
+        back_populates="order",
+        order_by="CuttingLine.no",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+    files: Mapped[list[CuttingFile]] = relationship(
+        back_populates="order", order_by="CuttingFile.created_at, CuttingFile.id"
+    )
+
+
+class CuttingLine(TimestampMixin, Base):
+    __tablename__ = "cutting_lines"
+    __table_args__ = (
+        UniqueConstraint("order_id", "no", name="uq_cutting_lines_order_no"),
+        CheckConstraint("thickness_mm > 0", name="ck_cutting_lines_thickness"),
+        CheckConstraint("quantity > 0", name="ck_cutting_lines_quantity"),
+        Index("ix_cutting_lines_order_id", "order_id"),
+        Index("ix_cutting_lines_claimed_status", "claimed_by_user_id", "status"),
+        Index("ix_cutting_lines_spec_status", "material_id", "thickness_mm", "status"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    order_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("cutting_orders.id", ondelete="CASCADE"), nullable=False
+    )
+    no: Mapped[int] = mapped_column(Integer, nullable=False)
+    material_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("cutting_materials.id", ondelete="RESTRICT"), nullable=False
+    )
+    material_name: Mapped[str] = mapped_column(String(100), nullable=False)
+    thickness_mm: Mapped[Decimal] = mapped_column(Numeric(7, 3), nullable=False)
+    quantity: Mapped[int] = mapped_column(Integer, nullable=False)
+    note: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[CuttingLineStatus] = mapped_column(
+        Enum(CuttingLineStatus, native_enum=False, length=16),
+        default=CuttingLineStatus.OPEN,
+        nullable=False,
+    )
+    claimed_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="SET NULL")
+    )
+    claimed_by_name: Mapped[str | None] = mapped_column(String(255))
+    claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Whoever pressed Xong: the holder, or an engineer marking it done.
+    completed_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="SET NULL")
+    )
+    completed_by_name: Mapped[str | None] = mapped_column(String(255))
+    recall_acknowledged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Holder last dismissed the "phiếu vừa sửa" notice; null means since claimed_at.
+    changes_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    order: Mapped[CuttingOrder] = relationship(back_populates="lines")
+
+
+class CuttingFile(Base):
+    __tablename__ = "cutting_files"
+    __table_args__ = (Index("ix_cutting_files_order_id", "order_id"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    #: NULL while the upload is staged and not yet attached to an order.
+    order_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("cutting_orders.id", ondelete="CASCADE")
+    )
+    original_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    size_bytes: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    storage_key: Mapped[str] = mapped_column(String(255), nullable=False)
+    uploaded_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="SET NULL")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    order: Mapped[CuttingOrder | None] = relationship(back_populates="files")
+
+
+class CuttingEvent(Base):
+    """Append-only history; `data` holds whatever is needed to render a sentence."""
+
+    __tablename__ = "cutting_events"
+    __table_args__ = (Index("ix_cutting_events_order_created", "order_id", "created_at"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    order_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("cutting_orders.id", ondelete="CASCADE"), nullable=False
+    )
+    line_no: Mapped[int | None] = mapped_column(Integer)
+    actor_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="SET NULL")
+    )
+    actor_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    type: Mapped[str] = mapped_column(String(40), nullable=False)
+    data: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )

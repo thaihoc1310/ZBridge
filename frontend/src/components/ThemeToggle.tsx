@@ -14,14 +14,14 @@ export function ThemeToggle({ className }: { className?: string }) {
       title={dark ? "Giao diện tối" : "Giao diện sáng"}
       onClick={toggleTheme}
       className={cn(
-        "inline-flex h-11 w-[4.75rem] shrink-0 items-center rounded-xl border border-border bg-muted p-1 transition hover:border-accent/30",
+        "inline-flex h-11 w-[4.75rem] shrink-0 items-center rounded-lg border border-border bg-muted p-1 transition duration-150",
         className,
       )}
     >
       <span
         className={cn(
           "flex h-full flex-1 items-center justify-center rounded-lg transition",
-          dark ? "text-muted-foreground" : "bg-card text-accent shadow-sm",
+          dark ? "text-muted-foreground" : "bg-card text-accent",
         )}
       >
         <Sun className="h-4 w-4" />
@@ -29,7 +29,7 @@ export function ThemeToggle({ className }: { className?: string }) {
       <span
         className={cn(
           "flex h-full flex-1 items-center justify-center rounded-lg transition",
-          dark ? "bg-card text-accent shadow-sm" : "text-muted-foreground",
+          dark ? "bg-card text-accent" : "text-muted-foreground",
         )}
       >
         <Moon className="h-4 w-4" />

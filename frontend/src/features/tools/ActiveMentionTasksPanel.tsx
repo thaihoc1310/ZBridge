@@ -245,7 +245,7 @@ function Summary({ label, value }: { label: string; value: number }) {
   return (
     <div className="rounded-xl border border-border bg-muted/30 p-4">
       <p className="text-xs text-muted-foreground">{label}</p>
-      <p className="mt-1 font-display text-2xl">{value}</p>
+      <p className="mt-1 text-base font-semibold">{value}</p>
     </div>
   );
 }

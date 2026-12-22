@@ -81,19 +81,18 @@ export function MentionSettingsPage() {
 
   const staffCount = roster.data?.length ?? 0;
   return (
-    <div className="mx-auto max-w-5xl">
+    <div>
       <PageHeader
-        eyebrow="Vận hành nâng cao"
         title="Công cụ"
         highlight="vận hành"
         description="Quản lý tag tự động, lịch nhắc công nợ và các tiện ích Google Drive của hệ thống."
       />
 
       <section>
-        <h2 className="mb-3 text-xs font-bold uppercase tracking-[0.18em] text-muted-foreground">
+        <h2 className="mb-3 text-sm font-semibold text-muted-foreground">
           Tag tên
         </h2>
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-3">
           {canStaff && (
             <PanelCard
               icon={Users}
@@ -145,10 +144,10 @@ export function MentionSettingsPage() {
 
       {(canDebtBulk || canDebtHistory || canDebtPayment) && (
         <section className="mt-8">
-          <h2 className="mb-3 text-xs font-bold uppercase tracking-[0.18em] text-muted-foreground">
+          <h2 className="mb-3 text-sm font-semibold text-muted-foreground">
             Công nợ
           </h2>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-3">
             {canDebtBulk && (
               <PanelCard
                 icon={ReceiptText}
@@ -201,10 +200,10 @@ export function MentionSettingsPage() {
 
       {canDrive && (
         <section className="mt-8">
-          <h2 className="mb-3 text-xs font-bold uppercase tracking-[0.18em] text-muted-foreground">
+          <h2 className="mb-3 text-sm font-semibold text-muted-foreground">
             Google Drive
           </h2>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-3">
             <PanelCard
               icon={FileSpreadsheet}
               tone="emerald"
@@ -331,7 +330,7 @@ function PanelCard({
     <button
       type="button"
       onClick={onClick}
-      className="card flex items-start gap-4 p-6 text-left transition hover:border-accent/40 hover:shadow-lg"
+      className="card flex items-start gap-4 p-6 text-left transition hover:border-accent/40"
     >
       <span
         className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${TONES[tone]}`}
@@ -340,7 +339,7 @@ function PanelCard({
       </span>
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-2">
-          <span className="font-display text-xl">{title}</span>
+          <span className="text-base font-semibold">{title}</span>
           <ChevronRight className="h-4 w-4 text-muted-foreground" />
         </span>
         <span className="mt-1 block text-sm leading-relaxed text-muted-foreground">

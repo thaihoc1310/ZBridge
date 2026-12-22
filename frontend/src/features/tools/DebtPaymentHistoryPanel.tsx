@@ -139,7 +139,7 @@ export function DebtPaymentHistoryPanel() {
 function Row({ item }: { item: DebtPaymentHistoryItem }) {
   return (
     <>
-      <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-accent-soft text-xs font-bold text-accent">
+      <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-accent-soft text-xs font-semibold text-accent">
         {item.customer_avatar_url ? (
           <img src={item.customer_avatar_url} alt="" className="h-full w-full object-cover" />
         ) : (
@@ -149,11 +149,11 @@ function Row({ item }: { item: DebtPaymentHistoryItem }) {
       <span className="min-w-0 flex-1">
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <strong className="text-sm">{item.customer_name}</strong>
-          <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${groupTone[item.group]}`}>
+          <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${groupTone[item.group]}`}>
             {groupLabel[item.group]}
           </span>
           <span
-            className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${item.customer_has_debt ? "bg-warning-bg text-warning-fg" : "bg-success-bg text-success-fg"}`}
+            className={`rounded-full px-2 py-0.5 text-xs font-semibold ${item.customer_has_debt ? "bg-warning-bg text-warning-fg" : "bg-success-bg text-success-fg"}`}
             title="Trạng thái công nợ hiện tại của khách hàng"
           >
             {item.customer_has_debt ? "Đang còn nợ" : "Đã thanh toán"}

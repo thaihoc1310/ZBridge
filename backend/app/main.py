@@ -11,6 +11,7 @@ from app.api import (
     auth,
     bot,
     customers,
+    cutting,
     dashboard,
     health,
     internal_events,
@@ -116,6 +117,7 @@ app.include_router(auth.router, prefix=settings.api_prefix)
 app.include_router(dashboard.router, prefix=settings.api_prefix)
 app.include_router(bot.router, prefix=settings.api_prefix)
 app.include_router(customers.router, prefix=settings.api_prefix)
+app.include_router(cutting.router, prefix=settings.api_prefix)
 app.include_router(activity.router, prefix=settings.api_prefix)
 app.include_router(mention_settings.router, prefix=settings.api_prefix)
 app.include_router(staff.router, prefix=settings.api_prefix)

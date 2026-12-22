@@ -1,4 +1,4 @@
-const API_URL = (import.meta.env.VITE_API_URL as string | undefined) ?? "/api";
+export const API_URL = (import.meta.env.VITE_API_URL as string | undefined) ?? "/api";
 
 export class ApiError extends Error {
   constructor(public code: string, message: string, public status: number) {
@@ -21,10 +21,11 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   return payload as T;
 }
 
-export function queryString(values: Record<string, string | number | undefined | null>) {
+export function queryString(values: Record<string, string | number | string[] | undefined | null>) {
   const params = new URLSearchParams();
   Object.entries(values).forEach(([key, value]) => {
-    if (value !== undefined && value !== null && value !== "") params.set(key, String(value));
+    if (Array.isArray(value)) value.forEach((item) => params.append(key, item)); // repeated key = several values
+    else if (value !== undefined && value !== null && value !== "") params.set(key, String(value));
   });
   const result = params.toString();
   return result ? `?${result}` : "";

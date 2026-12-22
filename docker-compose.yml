@@ -91,6 +91,7 @@ services:
       GOOGLE_API_TIMEOUT_SECONDS: ${GOOGLE_API_TIMEOUT_SECONDS:-90}
     volumes:
       - ./secrets:/run/secrets:ro
+      - cutting-files:/data/cutting-files
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -123,7 +124,7 @@ services:
       GOOGLE_SERVICE_ACCOUNT_FILE: ${GOOGLE_SERVICE_ACCOUNT_FILE:-/run/secrets/google-service-account.json}
       GOOGLE_IMPERSONATED_USER: ${GOOGLE_IMPERSONATED_USER:-}
       MENTION_CLASSIFICATION_DEADLINE_MINUTES: ${MENTION_CLASSIFICATION_DEADLINE_MINUTES:-15}
-      MENTION_CONTEXT_RETENTION_HOURS: ${MENTION_CONTEXT_RETENTION_HOURS:-24}
+      MENTION_CONTEXT_RETENTION_HOURS: ${MENTION_CONTEXT_RETENTION_HOURS:-168}
       GOOGLE_API_TIMEOUT_SECONDS: ${GOOGLE_API_TIMEOUT_SECONDS:-90}
       ALERT_LINK_BASE_URL: ${ALERT_LINK_BASE_URL:-}
     volumes:
@@ -249,6 +250,7 @@ volumes:
   postgres-data:
   redis-data:
   zalo-session:
+  cutting-files:
 
 networks:
   internal:

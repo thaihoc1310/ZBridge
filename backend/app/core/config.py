@@ -49,7 +49,7 @@ class Settings(BaseSettings):
     fptai_api_key: str = ""
     openai_api_key: str = ""
     mention_context_messages: int = 15
-    mention_context_retention_hours: int = 24
+    mention_context_retention_hours: int = 168
     mention_classification_deadline_minutes: int = 15
     google_service_account_file: str | None = None
     # Optional Workspace user used through Domain-Wide Delegation for the
@@ -59,6 +59,9 @@ class Settings(BaseSettings):
     google_oauth_client_secret: str = ""
     google_oauth_redirect_uri: str | None = None
     google_api_timeout_seconds: float = 90.0
+
+    cutting_files_dir: str = "/data/cutting-files"
+    cutting_max_file_mb: int = 50
 
     # Operator alerting to Telegram.
     telegram_bot_token: str = ""

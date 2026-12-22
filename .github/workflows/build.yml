@@ -49,12 +49,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Frontend typecheck and lint
+      - name: Frontend typecheck, lint and tests
         working-directory: frontend
         run: |
           npm ci
           npx tsc -b
           npx eslint src --max-warnings=0
+          npm test
       - name: Gateway tests and typecheck
         working-directory: zalo-gateway
         run: |

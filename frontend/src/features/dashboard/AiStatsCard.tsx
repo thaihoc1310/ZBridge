@@ -11,9 +11,9 @@ function compact(value: number) {
 function Metric({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
     <div className="rounded-xl border border-border bg-muted/40 px-3 py-2.5">
-      <p className="text-[11px] text-muted-foreground">{label}</p>
-      <p className="mt-1 font-display text-lg leading-none">{value}</p>
-      {hint && <p className="mt-1 text-[10px] text-muted-foreground">{hint}</p>}
+      <p className="text-xs text-muted-foreground">{label}</p>
+      <p className="mt-1 font-semibold text-lg leading-none">{value}</p>
+      {hint && <p className="mt-1 text-xs text-muted-foreground">{hint}</p>}
     </div>
   );
 }
@@ -39,7 +39,7 @@ export function AiStatsCard({ data }: { data?: Dashboard }) {
     <article className="card flex min-w-0 flex-col p-4">
       <div className="flex items-center justify-between gap-3">
         <div>
-          <p className="text-sm font-semibold">AI phân loại hôm nay</p>
+          <p className="text-base font-semibold">AI phân loại hôm nay</p>
           <p className="mt-0.5 text-xs text-muted-foreground">
             {data && !data.ai_classifier_enabled
               ? "Đang tắt — tag gửi thẳng"
@@ -56,7 +56,7 @@ export function AiStatsCard({ data }: { data?: Dashboard }) {
           <div className="mt-3.5 flex items-center gap-2.5 rounded-xl border border-success-border bg-success-bg px-3 py-2.5">
             <ShieldCheck className="h-5 w-5 shrink-0 text-success-fg" />
             <p className="text-sm text-success-fg">
-              <span className="font-display text-xl leading-none">{blocked}</span>
+              <span className="font-semibold text-xl leading-none">{blocked}</span>
               <span className="ml-2 text-xs">
                 lượt tag đã được chặn ({blockedShare}% số lần hỏi)
               </span>
@@ -87,7 +87,7 @@ export function AiStatsCard({ data }: { data?: Dashboard }) {
           className="group mt-3 flex items-center justify-between gap-2 border-t border-border pt-3 text-xs text-muted-foreground transition hover:text-accent"
         >
           Xem nhật ký gọi model
-          <ArrowUpRight className="h-3.5 w-3.5 transition group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
+          <ArrowUpRight className="h-3.5 w-3.5 transition" />
         </Link>
       )}
     </article>

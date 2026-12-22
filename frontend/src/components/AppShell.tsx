@@ -5,6 +5,7 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  Scissors,
   ScrollText,
   ShieldCheck,
   UsersRound,
@@ -46,6 +47,12 @@ const navItems: NavItem[] = [
     label: "Khách hàng",
     icon: UsersRound,
     permission: PERMISSIONS.customerRead,
+  },
+  {
+    to: "/cutting",
+    label: "Phiếu cắt",
+    icon: Scissors,
+    permission: PERMISSIONS.cuttingRead,
   },
   {
     to: "/activity",
@@ -104,17 +111,17 @@ export function AppShell() {
 
   return (
     <div className="min-h-screen bg-background">
-      <header className="sticky top-0 z-40 border-b border-border/80 bg-background/90 backdrop-blur-xl">
-        <div className="mx-auto flex h-16 max-w-[1680px] items-center gap-6 px-4 sm:px-6 xl:px-8">
+      <header className="sticky top-0 z-40 border-b border-border bg-background">
+        <div className="mx-auto flex h-16 max-w-[1760px] items-center gap-6 px-4 sm:px-6 xl:px-8">
           <Link
             to="/"
             aria-label="Về trang chủ"
             className="group flex shrink-0 items-center gap-2.5"
           >
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-accent to-accent-secondary shadow-sm transition group-hover:shadow-accent">
+            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-accent">
               <Zap className="h-[18px] w-[18px] fill-white text-white" />
             </span>
-            <span className="font-display text-xl leading-none text-foreground">
+            <span className="text-xl font-semibold leading-none text-foreground">
               ZBridge
             </span>
           </Link>
@@ -130,7 +137,7 @@ export function AppShell() {
                 end={end}
                 className={({ isActive }) =>
                   cn(
-                    "flex h-10 items-center gap-2 rounded-xl px-3.5 text-sm font-medium transition",
+                    "flex h-10 items-center gap-2 rounded-lg px-3.5 duration-150 text-sm font-medium transition",
                     isActive
                       ? "bg-accent-soft text-accent"
                       : "text-muted-foreground hover:bg-muted hover:text-foreground",
@@ -151,16 +158,16 @@ export function AppShell() {
                 aria-expanded={accountOpen}
                 aria-haspopup="menu"
                 onClick={() => setAccountOpen((value) => !value)}
-                className="flex h-11 items-center gap-2.5 rounded-xl border border-border bg-card pl-2 pr-3 text-left transition hover:border-accent/30 hover:bg-muted/50"
+                className="flex h-11 items-center gap-2.5 rounded-lg border border-border bg-card pl-2 pr-3 text-left transition duration-150 hover:bg-muted"
               >
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-accent-soft to-accent/20 text-[10px] font-bold text-accent">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-xs font-semibold text-accent">
                   {initials(displayName)}
                 </span>
                 <span className="min-w-0">
                   <span className="block max-w-36 truncate text-xs font-semibold leading-tight">
                     {displayName}
                   </span>
-                  <span className="block max-w-36 truncate text-[10px] leading-tight text-muted-foreground">
+                  <span className="block max-w-36 truncate text-xs leading-tight text-muted-foreground">
                     {user.role.name}
                   </span>
                 </span>
@@ -168,7 +175,7 @@ export function AppShell() {
               {accountOpen && (
                 <div
                   role="menu"
-                  className="absolute right-0 top-14 z-30 w-72 rounded-2xl border border-border bg-card p-2 shadow-2xl"
+                  className="absolute right-0 top-14 z-30 w-72 rounded-xl border border-border bg-card p-2 shadow-lg"
                 >
                   <div className="border-b border-border px-3 pb-3 pt-2">
                     <p className="truncate text-sm font-semibold">
@@ -177,7 +184,7 @@ export function AppShell() {
                     <p className="mt-0.5 truncate text-xs text-muted-foreground">
                       {user.email}
                     </p>
-                    <span className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-accent-soft px-2.5 py-1 text-[10px] font-semibold text-accent">
+                    <span className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-accent-soft px-2.5 py-1 text-xs font-medium text-accent">
                       <ShieldCheck className="h-3 w-3" />
                       {user.role.name}
                     </span>
@@ -185,7 +192,7 @@ export function AppShell() {
                   <button
                     type="button"
                     role="menuitem"
-                    className="mt-1 flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-sm font-medium text-foreground transition hover:bg-muted"
+                    className="mt-1 flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-sm font-medium text-foreground transition hover:bg-muted"
                     onClick={() => {
                       setAccountOpen(false);
                       setPasswordOpen(true);
@@ -197,7 +204,7 @@ export function AppShell() {
                   <button
                     type="button"
                     role="menuitem"
-                    className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-sm font-medium text-muted-foreground transition hover:bg-muted hover:text-foreground disabled:opacity-50"
+                    className="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-sm font-medium text-muted-foreground transition hover:bg-muted hover:text-foreground disabled:opacity-50"
                     disabled={logout.isPending}
                     onClick={() => logout.mutate()}
                   >
@@ -210,7 +217,7 @@ export function AppShell() {
 
             <button
               onClick={() => setOpen((value) => !value)}
-              className="rounded-xl border border-border bg-card p-2.5 text-foreground md:hidden"
+              className="rounded-lg border border-border bg-card p-2.5 text-foreground md:hidden"
               aria-label={open ? "Đóng menu" : "Mở menu"}
             >
               {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
@@ -219,8 +226,8 @@ export function AppShell() {
         </div>
 
         {open && (
-          <div className="border-t border-border bg-card p-3 shadow-xl md:hidden">
-            <div className="mb-2 rounded-xl bg-muted/60 px-3 py-2.5">
+          <div className="border-t border-border bg-card p-3 md:hidden">
+            <div className="mb-2 rounded-lg bg-muted px-3 py-2.5">
               <p className="truncate text-sm font-semibold">{displayName}</p>
               <p className="truncate text-xs text-muted-foreground">
                 {user.role.name}
@@ -235,7 +242,7 @@ export function AppShell() {
                   onClick={() => setOpen(false)}
                   className={({ isActive }) =>
                     cn(
-                      "flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium",
+                      "flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium",
                       isActive
                         ? "bg-accent-soft text-accent"
                         : "text-muted-foreground hover:bg-muted hover:text-foreground",
@@ -270,7 +277,7 @@ export function AppShell() {
           </div>
         )}
       </header>
-      <main className="min-h-[calc(100vh-4rem)] p-4 sm:p-6 xl:p-8">
+      <main className="mx-auto max-w-[1760px] p-4 sm:p-6 xl:p-8">
         <Outlet />
       </main>
       <ChangePasswordModal
