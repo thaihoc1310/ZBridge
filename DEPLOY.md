@@ -330,7 +330,7 @@ gpg -d /tmp/restore/postgres-YYYYmmdd-HHMMSS.sql.gz.gpg | gunzip | \
 ### Phục hồi bản vẽ phiếu cắt
 
 Bản vẽ được đóng gói **mỗi ngày một lần** ở lượt backup tối (18:00 giờ VN), giữ
-`CUTTING_RETENTION_DAYS` (mặc định 7) ngày. Lấy gói `cutting-files-*` **mới nhất không cũ
+`CUTTING_RETENTION_DAYS` (mặc định 7) ngày, cả ở máy lẫn trên bucket (script tự xoá gói cũ trên remote). Lấy gói `cutting-files-*` **mới nhất không cũ
 hơn** dump database vừa phục hồi: bản vẽ chỉ được thêm theo UUID nên gói mới hơn chỉ thừa
 tệp (vô hại); gói cũ hơn sẽ thiếu bản vẽ tải lên sau đó, và tải những tệp đó sẽ báo
 `CUTTING_FILE_MISSING` về Telegram.

@@ -178,6 +178,12 @@ if [ -n "$REMOTE" ]; then
     copy /data "$REMOTE" --include "*-$STAMP.*" --s3-no-check-bucket \
     || fail "không upload được lên $REMOTE"
   log "upload ok"
+  # Each drawings archive is a full copy, so the bucket would gain one whole copy a
+  # day forever; prune them remotely too. Dumps/sessions are small: bucket policy.
+  docker run --rm --env-file <(grep -E '^RCLONE_' "$ENV_FILE") \
+    rclone/rclone@sha256:b06aed988cf5967de7c25be5925240983981c757f4ed1ac9d2fa659d51d60548 \
+    delete "$REMOTE" --include "cutting-files-*" --min-age "${CUTTING_RETENTION_DAYS}d" \
+    || notify_failure "Không xoá được gói bản vẽ cũ trên $REMOTE (bucket sẽ phình dần)." BACKUP_PRUNE_FAILED WARNING
 else
   log "BACKUP_REMOTE trống — chỉ giữ bản local"
 fi
