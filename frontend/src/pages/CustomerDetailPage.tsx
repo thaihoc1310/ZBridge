@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ArrowUpRight, AtSign, BellRing, CalendarDays, CheckCircle2, Clock3, Copy, ExternalLink, FileSpreadsheet, IdCard, MessageSquareText, Pencil, ReceiptText, Scissors, Send, UsersRound, WalletCards, XCircle, type LucideIcon } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, AtSign, BellRing, CheckCircle2, Clock3, ExternalLink, FileSpreadsheet, MessageSquareText, Pencil, ReceiptText, Scissors, Send, UsersRound, WalletCards, XCircle, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api, ApiError } from "../api/client";
@@ -50,7 +50,7 @@ export function CustomerDetailPage() {
 
   return <div>
     <Link to="/customers" className="mb-5 inline-flex items-center gap-2 text-sm font-medium text-muted-foreground transition hover:text-accent"><ArrowLeft className="h-4 w-4" />Danh sách khách hàng</Link>
-    <header className="mb-7 flex items-center gap-4"><span className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-accent-soft text-base font-semibold text-accent">{item.avatar_url ? <img src={item.avatar_url} alt="" className="h-full w-full object-cover" /> : initials(item.name)}</span><div><div className="mb-2"><StatusBadge status={item.is_available ? "available" : "unavailable"} /></div><h1 className="text-2xl font-semibold">{item.name}</h1></div></header>
+    <header className="mb-7 flex items-center gap-4"><span className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-accent-soft text-base font-semibold text-accent">{item.avatar_url ? <img src={item.avatar_url} alt="" className="h-full w-full object-cover" /> : initials(item.name)}</span><div className="min-w-0"><div className="mb-2 flex flex-wrap items-center gap-2.5"><StatusBadge status={item.is_available ? "available" : "unavailable"} /><span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground"><UsersRound className="h-4 w-4" />{item.member_count.toLocaleString("vi-VN")} thành viên</span></div><h1 className="text-2xl font-semibold">{item.name}</h1>{!item.is_available && <p className="mt-1.5 text-sm text-warning-fg">Bot hiện không còn ở trong nhóm Zalo này. Thông tin khách hàng vẫn được giữ nguyên.</p>}</div></header>
 
     <div className="space-y-6">
       <section className="card p-6 sm:p-8">
@@ -85,17 +85,6 @@ export function CustomerDetailPage() {
         </div>
         <div className="mt-5 rounded-xl border border-dashed border-border bg-muted/40 px-4 py-3 text-center text-xs text-muted-foreground">Các chức năng mới sẽ được bổ sung tại đây.</div>
       </section>
-
-      <section className="card p-6 sm:p-8">
-        <SectionTitle title="Thông tin nhóm" description="Dữ liệu kỹ thuật được cập nhật từ lần đồng bộ Zalo gần nhất." />
-        <dl className="mt-6 grid gap-6 sm:grid-cols-2 xl:grid-cols-4">
-          <Detail icon={IdCard} label="Zalo Group ID"><div className="flex items-center gap-2"><span className="min-w-0 truncate font-mono text-xs">{item.zalo_group_id}</span><button className="shrink-0 rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-accent" onClick={() => void navigator.clipboard.writeText(item.zalo_group_id)} title="Sao chép"><Copy className="h-3.5 w-3.5" /></button></div></Detail>
-          <Detail icon={UsersRound} label="Thành viên"><span className="text-sm font-semibold">{item.member_count.toLocaleString("vi-VN")}</span></Detail>
-          <Detail icon={Clock3} label="Đồng bộ gần nhất"><span className="text-sm font-semibold">{formatDate(item.last_synced_at)}</span></Detail>
-          <Detail icon={CalendarDays} label="Ngày phát hiện"><span className="text-sm font-semibold">{formatDate(item.created_at)}</span></Detail>
-        </dl>
-        {!item.is_available && <div className="mt-6 rounded-xl border border-warning-border bg-warning-bg p-4 text-xs leading-relaxed text-warning-fg">Bot hiện không còn ở trong nhóm Zalo này. Thông tin khách hàng vẫn được giữ nguyên.</div>}
-      </section>
     </div>
 
     <Modal open={composerOpen} onClose={() => setComposerOpen(false)} title="Soạn tin nhắn" description={`Gửi tin nhắn văn bản tới ${item.name}.`}>
@@ -129,9 +118,6 @@ function CustomerAction({ icon: Icon, title, description, onClick, disabled, pri
   return <button disabled={disabled} onClick={onClick} className={`group flex min-h-20 w-full items-center gap-4 rounded-xl border p-4 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${primary ? "border-info-border bg-info-bg hover:border-accent/30 hover:bg-accent-soft" : "border-border bg-card hover:border-accent/30 hover:bg-muted/50"}`}><span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${primary ? "bg-accent text-white" : "bg-muted text-foreground"}`}><Icon className="h-5 w-5" /></span><span className="min-w-0 flex-1"><span className="block text-sm font-semibold">{title}</span><span className="mt-1 block text-xs leading-relaxed text-muted-foreground">{description}</span></span><ArrowUpRight className="h-4 w-4 shrink-0 text-muted-foreground group-hover:text-accent" /></button>;
 }
 
-function Detail({ icon: Icon, label, children }: { icon: LucideIcon; label: string; children: React.ReactNode }) {
-  return <div className="flex gap-3"><span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent"><Icon className="h-4 w-4" /></span><div className="min-w-0"><dt className="text-xs text-muted-foreground">{label}</dt><dd className="mt-1 min-w-0">{children}</dd></div></div>;
-}
 
 function ResultModal({ result, onClose }: { result: DeliveryLog | ApiError | null; onClose: () => void }) {
   const success = result && !(result instanceof ApiError) && result.status === "SENT";

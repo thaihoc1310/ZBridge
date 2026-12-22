@@ -262,7 +262,7 @@ function FeatureBreakdown({ data }: { data?: Dashboard }) {
   );
 }
 
-export function DashboardCharts({ data }: { data?: Dashboard }) {
+export function DashboardCharts({ data, showAi }: { data?: Dashboard; showAi: boolean }) {
   return (
     <>
       <section className="mt-3 grid gap-3 lg:grid-cols-[0.85fr_1.15fr]">
@@ -273,9 +273,11 @@ export function DashboardCharts({ data }: { data?: Dashboard }) {
         <TodayPlanCard data={data} />
         <WeeklyTrendChart data={data} />
       </section>
-      <section className="mt-3">
-        <AiStatsCard data={data} />
-      </section>
+      {showAi && (
+        <section className="mt-3">
+          <AiStatsCard data={data} />
+        </section>
+      )}
     </>
   );
 }

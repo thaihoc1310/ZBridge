@@ -73,7 +73,7 @@ function Popover({ label, count, open, onToggle, onClose, children }: { label: s
 function Heading({ title, any, clear }: { title: string; any: boolean; clear: () => void }) {
   return (
     <div className="mb-2 flex items-center justify-between">
-      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{title}</p>
+      <p className="text-sm font-semibold text-muted-foreground">{title}</p>
       {any && <button type="button" onClick={clear} className="text-xs font-semibold text-accent hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">Bỏ chọn</button>}
     </div>
   );

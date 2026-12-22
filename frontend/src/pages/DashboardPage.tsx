@@ -8,11 +8,12 @@ import { StatusBadge } from "../components/ui/StatusBadge";
 import { DashboardCharts } from "../features/dashboard/DashboardCharts";
 import { HealthStrip } from "../features/dashboard/HealthStrip";
 import { PERMISSIONS } from "../lib/permissions";
-import { usePermissions } from "../lib/session";
+import { useIsAdmin, usePermissions } from "../lib/session";
 
 export function DashboardPage() {
   const { data, isLoading } = useQuery({ queryKey: ["dashboard"], queryFn: () => api<Dashboard>("/dashboard"), refetchInterval: 30_000 });
   const { can } = usePermissions();
+  const admin = useIsAdmin();
   // Only link where the role can actually follow.
   const customersLink = can(PERMISSIONS.customerRead);
   const activityLink = can(PERMISSIONS.activityRead);
@@ -49,9 +50,9 @@ export function DashboardPage() {
         ))}
       </div>
 
-      <HealthStrip data={data} />
+      {admin && <HealthStrip data={data} />}
 
-      <DashboardCharts data={data} />
+      <DashboardCharts data={data} showAi={admin} />
 
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
         {customersLink && <Link to="/customers" className="card group flex items-center justify-between px-4 py-3.5 transition-colors duration-150 hover:border-accent/40"><span><span className="text-sm font-semibold">Mở danh sách khách hàng</span><span className="mt-0.5 block text-xs text-muted-foreground">Công nợ, hồ sơ và cấu hình tự động hóa</span></span><ArrowUpRight className="text-muted-foreground transition-colors group-hover:text-accent" /></Link>}
