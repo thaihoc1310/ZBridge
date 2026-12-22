@@ -269,7 +269,7 @@ Cần `FPTAI_API_KEY` trong `.env.prod`. Chi phí đo bằng `backend/bench` kho
 `MENTION_CLASSIFICATION_STUCK`** về Telegram.
 
 Nội dung tin nhắn dùng làm ngữ cảnh chỉ lưu `MENTION_CONTEXT_RETENTION_HOURS` giờ
-(mặc định 24) rồi bị xoá tự động; riêng tin nguồn của vòng đang chạy được giữ lại
+(mặc định 168 = 7 ngày) rồi bị xoá tự động; riêng tin nguồn của vòng đang chạy được giữ lại
 đến khi task kết thúc.
 
 ## 9. Backup và phục hồi

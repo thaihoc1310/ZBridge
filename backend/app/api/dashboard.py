@@ -44,8 +44,8 @@ from app.services.zalo_gateway_client import zalo_gateway
 router = APIRouter(prefix="/dashboard", tags=["dashboard"])
 
 LOCAL_TIMEZONE = ZoneInfo("Asia/Ho_Chi_Minh")
-#: Matches ACTIVITY_LOG_RETENTION_DAYS: asking for more would plot a slope that
-#: only shows retention deleting rows.
+#: A week of the activity log (kept ACTIVITY_LOG_RETENTION_DAYS): asking for more than
+#: is kept would plot a slope that only shows retention deleting rows.
 TREND_DAYS = 7
 #: Enough for an operator to recognise the day's work without a scrollbar.
 UPCOMING_REMINDER_LIMIT = 5
