@@ -1,9 +1,9 @@
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 def _require_aware(value: datetime | None) -> datetime | None:
@@ -17,8 +17,7 @@ class MaterialCreate(BaseModel):
 
 
 class MaterialUpdate(BaseModel):
-    name: str | None = Field(default=None, min_length=1, max_length=100)
-    is_active: bool | None = None
+    name: str = Field(min_length=1, max_length=100)
 
 
 class LineInput(BaseModel):
@@ -31,29 +30,65 @@ class LineInput(BaseModel):
 
 class OrderCreate(BaseModel):
     client_token: uuid.UUID
-    customer_id: uuid.UUID
-    due_at: datetime | None = None
+    # A customer from the list, or a walk-in typed by name: exactly one.
+    customer_id: uuid.UUID | None = None
+    customer_name: str | None = Field(default=None, max_length=255)
+    ordered_on: date | None = None  # defaults to today in Vietnam
+    due_on: date | None = None
+    priority: int = Field(default=0, ge=0, le=2)  # 0 thường, 1 ưu tiên, 2 gấp
+    note: str | None = Field(default=None, max_length=2000)
     lines: list[LineInput] = Field(min_length=1, max_length=200)
     file_ids: list[uuid.UUID] = Field(default_factory=list, max_length=100)
 
-    _aware = field_validator("due_at")(_require_aware)
+    @model_validator(mode="after")
+    def _one_customer(self):
+        if (self.customer_id is None) == (self.customer_name is None):
+            raise ValueError("Cần đúng một trong customer_id hoặc customer_name.")
+        return self
 
 
 class OrderRevise(BaseModel):
     # The order's content_version the form was loaded from.
     expected_version: int
+    # Either one changes the customer (refused once someone holds a line); neither keeps it.
     customer_id: uuid.UUID | None = None
-    due_at: datetime | None = None  # only applied when present in the body
+    customer_name: str | None = Field(default=None, max_length=255)
+    # The fields below are only applied when present in the body; due_on null clears the due day.
+    ordered_on: date | None = None
+    due_on: date | None = None
+    priority: int | None = Field(default=None, ge=0, le=2)
+    note: str | None = Field(default=None, max_length=2000)
     lines: list[LineInput] = Field(min_length=1, max_length=200)
-    file_ids: list[uuid.UUID] = Field(default_factory=list, max_length=100)
+    # None keeps the attached drawings: only an explicit list replaces them.
+    file_ids: list[uuid.UUID] | None = Field(default=None, max_length=100)
     reason: str | None = Field(default=None, max_length=1000)
 
-    _aware = field_validator("due_at")(_require_aware)
+    @model_validator(mode="after")
+    def _one_customer(self):
+        if self.customer_id is not None and self.customer_name is not None:
+            raise ValueError("Chỉ gửi một trong customer_id hoặc customer_name.")
+        return self
 
 
 class OrderRecall(BaseModel):
     expected_version: int
     reason: str | None = Field(default=None, max_length=1000)
+
+
+class CompleteRequest(BaseModel):
+    # The order's content_version on the cutter's screen; a newer edit refuses the Xong.
+    content_version: int | None = None
+
+
+class AcknowledgeChanges(BaseModel):
+    # created_at of the newest edit the cutter was shown; later edits stay unread.
+    until: datetime | None = None
+
+    _aware = field_validator("until")(_require_aware)
+
+
+class AssignRequest(BaseModel):
+    user_id: uuid.UUID
 
 
 class ClaimRequest(BaseModel):
@@ -70,6 +105,13 @@ class MaterialResponse(BaseModel):
 class CustomerOption(BaseModel):
     id: uuid.UUID
     name: str
+
+
+class Worker(BaseModel):
+    id: uuid.UUID
+    name: str
+    #: Lines this account holds right now on open orders.
+    holding: int
 
 
 class FileResponse(BaseModel):
@@ -98,6 +140,7 @@ class LineResponse(BaseModel):
     claimed_by: Person | None
     claimed_at: datetime | None
     completed_at: datetime | None
+    completed_by: Person | None
     recall_acknowledged_at: datetime | None
     mine: bool
 
@@ -112,7 +155,7 @@ class Progress(BaseModel):
 
 
 class CustomerRef(BaseModel):
-    id: uuid.UUID
+    id: uuid.UUID | None  # None for a walk-in customer
     name: str
 
 
@@ -124,7 +167,10 @@ class OrderResponse(BaseModel):
     version: int
     content_version: int
     customer: CustomerRef
-    due_at: datetime | None
+    ordered_on: date
+    due_on: date | None
+    priority: int
+    note: str | None
     created_at: datetime
     updated_at: datetime
     completed_at: datetime | None
@@ -174,6 +220,13 @@ class EventResponse(BaseModel):
     actor: Person
     data: dict[str, Any]
     created_at: datetime
+
+
+class ChangeNotice(BaseModel):
+    order_id: uuid.UUID
+    code: str
+    customer_name: str
+    events: list[EventResponse]
 
 
 class StopLine(BaseModel):

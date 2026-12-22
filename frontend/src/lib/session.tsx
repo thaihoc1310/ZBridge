@@ -14,6 +14,9 @@ export function useSession(): User {
   return user;
 }
 
+/** The built-in ADMIN role: system health and AI stats are for whoever runs the bot, not for staff. */
+export const useIsAdmin = () => useSession().role.code === "ADMIN";
+
 export function usePermissions() {
   const user = useSession();
   const granted = useMemo(() => new Set<string>(user.role.permissions), [user.role.permissions]);

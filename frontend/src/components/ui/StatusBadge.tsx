@@ -11,11 +11,11 @@ export function StatusBadge({ status }: { status: string }) {
   const pending = ["CONNECTING", "PROCESSING", "SENDING"].includes(status);
   return (
     <span className={cn(
-      "inline-flex items-center gap-2 rounded-full px-3 py-1.5 font-mono text-[10px] uppercase tracking-wider",
+      "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium",
       positive && "bg-success-bg text-success-fg", pending && "bg-info-bg text-info-fg",
       !positive && !pending && "bg-danger-bg text-danger-fg",
     )}>
-      <span className={cn("h-2 w-2 rounded-full", positive ? "bg-emerald-500" : pending ? "animate-pulse-soft bg-sky-500" : "bg-red-500")} />
+      <span className={cn("h-1.5 w-1.5 rounded-full", positive ? "bg-success-fg" : pending ? "animate-pulse-soft bg-info-fg" : "bg-danger-fg")} />
       {labels[status] ?? status}
     </span>
   );

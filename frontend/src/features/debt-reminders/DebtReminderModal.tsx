@@ -121,7 +121,7 @@ function highlightedContent(text: string, mentions: MentionRange[]) {
 
 function MemberAvatar({ member }: { member: GroupMember }) {
   return (
-    <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gradient-to-br from-accent-soft to-accent/20 text-xs font-semibold text-accent">
+    <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-accent-soft text-xs font-semibold text-accent">
       {member.avatar_url ? (
         <img
           src={member.avatar_url}
@@ -528,7 +528,7 @@ export function DebtReminderModal({
                 {text.endsWith("\n") ? "\u00a0" : null}
               </div>
               {activeQuery && (
-                <div className="app-scrollbar absolute z-20 mt-2 max-h-56 w-full overflow-auto rounded-xl border border-border bg-card p-1.5 shadow-xl">
+                <div className="app-scrollbar absolute z-20 mt-2 max-h-56 w-full overflow-auto rounded-xl border border-border bg-card p-1.5 shadow-lg">
                   {members.isLoading && (
                     <div className="p-5 text-center text-sm text-muted-foreground">
                       Đang lấy thành viên...
@@ -555,7 +555,7 @@ export function DebtReminderModal({
                       <MemberAvatar member={member} />
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm font-medium">{member.display_name}</span>
-                        <span className="block truncate font-mono text-[10px] text-muted-foreground">{member.user_id}</span>
+                        <span className="block truncate font-mono text-xs text-muted-foreground">{member.user_id}</span>
                       </span>
                       <Check className="h-4 w-4 text-muted-foreground" />
                     </button>

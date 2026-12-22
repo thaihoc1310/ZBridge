@@ -32,6 +32,7 @@ import "./index.css";
 
 // Cutting screens pull in the CAD stack, so they load on demand.
 const CuttingBoardPage = lazy(() => import("./pages/CuttingBoardPage").then((m) => ({ default: m.CuttingBoardPage })));
+const CuttingOrderPage = lazy(() => import("./pages/CuttingOrderPage").then((m) => ({ default: m.CuttingOrderPage })));
 const CuttingOrderFormPage = lazy(() => import("./pages/CuttingOrderFormPage").then((m) => ({ default: m.CuttingOrderFormPage })));
 
 // A deploy replaces hashed chunks; a board left open then 404s on lazy imports. Reload once (not in a loop).
@@ -83,10 +84,10 @@ function Protected() {
 function NoAccess() {
   return (
     <div className="mx-auto max-w-lg py-24 text-center">
-      <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-warning-bg">
+      <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-xl bg-warning-bg">
         <ShieldOff className="h-7 w-7 text-warning-fg" />
       </span>
-      <h1 className="mt-5 font-display text-3xl">Không có quyền truy cập</h1>
+      <h1 className="mt-5 text-2xl font-semibold">Không có quyền truy cập</h1>
       <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
         Vai trò hiện tại của bạn không được phép xem nội dung này. Hãy liên hệ
         quản trị viên nếu bạn cần thêm quyền.
@@ -153,20 +154,31 @@ function App() {
             </Guard>
           }
         />
-        <Route path="/cutting/orders/:id" element={<CuttingOrderRedirect />} />
+        <Route
+          path="/cutting/orders/:id"
+          element={
+            <Guard code={PERMISSIONS.cuttingRead}>
+              <Suspense fallback={null}><CuttingOrderPage /></Suspense>
+            </Guard>
+          }
+        />
         <Route
           path="/cutting/new"
           element={
-            <Guard code={PERMISSIONS.cuttingWrite}>
-              <Suspense fallback={null}><CuttingOrderFormPage /></Suspense>
+            <Guard code={PERMISSIONS.cuttingRead}>
+              <Guard code={PERMISSIONS.cuttingWrite}>
+                <Suspense fallback={null}><CuttingOrderFormPage /></Suspense>
+              </Guard>
             </Guard>
           }
         />
         <Route
           path="/cutting/orders/:id/edit"
           element={
-            <Guard code={PERMISSIONS.cuttingWrite}>
-              <Suspense fallback={null}><CuttingOrderFormPage /></Suspense>
+            <Guard code={PERMISSIONS.cuttingRead}>
+              <Guard code={PERMISSIONS.cuttingWrite}>
+                <Suspense fallback={null}><CuttingOrderFormPage /></Suspense>
+              </Guard>
             </Guard>
           }
         />
@@ -208,10 +220,6 @@ function App() {
   );
 }
 
-function CuttingOrderRedirect() {
-  const { id = "" } = useParams();
-  return <Navigate to={`/cutting?order=${id}`} replace />;
-}
 
 function LegacyGroupRedirect() {
   const { id = "" } = useParams();

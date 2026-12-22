@@ -1,5 +1,5 @@
-import { CircleAlert, File as FileIcon, RotateCw, UploadCloud, X } from "lucide-react";
-import { useCallback, useRef, useState } from "react";
+import { CircleAlert, Eye, File as FileIcon, RotateCw, UploadCloud, X } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { cn } from "../../../lib/cn";
 import { errorText, uploadCuttingFile } from "../api";
 import { formatBytes } from "../format";
@@ -11,6 +11,7 @@ export type Upload = { key: string; name: string; size: number; progress: number
 export function useUploads(initial: CuttingFile[], onAdded: (key: string, file: File) => void) {
   const [uploads, setUploads] = useState<Upload[]>(() => initial.map((file) => ({ key: file.id, name: file.name, size: file.size_bytes, progress: 1, status: "done", remote: file })));
   const aborts = useRef(new Map<string, () => void>());
+  useEffect(() => { const jobs = aborts.current; return () => jobs.forEach((abort) => abort()); }, []);
   const patch = useCallback((key: string, changes: Partial<Upload>) => setUploads((list) => list.map((item) => (item.key === key ? { ...item, ...changes } : item))), []);
 
   const start = useCallback((key: string, file: File) => {
@@ -35,8 +36,8 @@ export function useUploads(initial: CuttingFile[], onAdded: (key: string, file: 
   return { uploads, add, remove, retry, uploading: uploads.some((item) => item.status === "uploading"), failed: uploads.some((item) => item.status === "error") };
 }
 
-export function UploadZone({ uploads, onAdd, onRemove, onRetry, disabled }: {
-  uploads: Upload[]; onAdd: (files: File[]) => void; onRemove: (key: string) => void; onRetry: (key: string) => void; disabled?: boolean;
+export function UploadZone({ uploads, onAdd, onRemove, onRetry, onView, disabled }: {
+  uploads: Upload[]; onAdd: (files: File[]) => void; onRemove: (key: string) => void; onRetry: (key: string) => void; onView?: (file: CuttingFile) => void; disabled?: boolean;
 }) {
   const [over, setOver] = useState(false);
   const input = useRef<HTMLInputElement>(null);
@@ -46,17 +47,17 @@ export function UploadZone({ uploads, onAdd, onRemove, onRetry, disabled }: {
         <div
           onDragOver={(event) => { event.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
           onDrop={(event) => { event.preventDefault(); setOver(false); onAdd([...event.dataTransfer.files]); }}
-          className={cn("flex flex-col items-center gap-2 rounded-2xl border-2 border-dashed px-4 py-7 text-center transition", over ? "border-accent bg-accent-soft" : "border-border bg-muted/30")}
+          className={cn("flex flex-col items-center gap-2 rounded-xl border-2 border-dashed px-4 py-7 text-center transition", over ? "border-accent bg-accent-soft" : "border-border bg-muted/30")}
         >
           <UploadCloud className="h-8 w-8 text-accent" />
           <p className="text-sm font-medium">Kéo thả bản vẽ vào đây (DXF, DWG, PDF, ảnh…)</p>
-          <button type="button" onClick={() => input.current?.click()} className="min-h-11 rounded-xl border border-border bg-card px-5 text-sm font-semibold hover:border-accent/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent">Chọn tệp</button>
+          <button type="button" onClick={() => input.current?.click()} className="min-h-11 rounded-xl border border-border bg-card px-5 text-sm font-semibold hover:border-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">Chọn tệp</button>
           <input ref={input} type="file" multiple hidden onChange={(event) => { onAdd([...(event.target.files ?? [])]); event.target.value = ""; }} />
         </div>
       )}
       <ul className="mt-3 space-y-2">
         {uploads.map((item) => (
-          <li key={item.key} className="rounded-xl border border-border bg-card p-2.5">
+          <li key={item.key} className="animate-row-in rounded-xl border border-border bg-card p-2.5 motion-reduce:animate-none">
             <div className="flex items-center gap-3">
               <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-muted text-accent"><FileIcon className="h-5 w-5" /></span>
               <div className="min-w-0 flex-1">
@@ -65,6 +66,7 @@ export function UploadZone({ uploads, onAdd, onRemove, onRetry, disabled }: {
                   {item.status === "error" ? <><CircleAlert className="mr-1 inline h-3.5 w-3.5" />{item.error}</> : item.status === "uploading" ? `Đang tải lên ${Math.round(item.progress * 100)}%` : formatBytes(item.size)}
                 </p>
               </div>
+              {onView && item.remote && item.remote.kind !== "other" && <button type="button" onClick={() => onView(item.remote!)} className="flex min-h-11 items-center gap-1.5 rounded-xl border border-border px-3 text-sm font-semibold hover:border-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"><Eye className="h-4 w-4" />Xem</button>}
               {item.status === "error" && item.file && item.file.size <= MAX_BYTES && <button type="button" onClick={() => onRetry(item.key)} className="flex min-h-11 items-center gap-1.5 rounded-xl px-3 text-sm font-semibold text-accent hover:bg-muted"><RotateCw className="h-4 w-4" />Thử lại</button>}
               {!disabled && <button type="button" onClick={() => onRemove(item.key)} aria-label={`Bỏ ${item.name}`} className="flex h-11 w-11 items-center justify-center rounded-xl text-muted-foreground hover:bg-muted hover:text-danger-fg"><X className="h-4 w-4" /></button>}
             </div>

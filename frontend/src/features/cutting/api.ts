@@ -1,26 +1,34 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, API_URL, ApiError, queryString } from "../../api/client";
 import { useToast } from "./Toast";
-import type { CuttingEvent, CuttingFile, CuttingOrder, CustomerOption, Material, OrderList, StopRequest } from "./types";
+import type { ChangeNotice, CuttingEvent, CuttingFile, CuttingOrder, CustomerOption, Material, OrderList, StopRequest, Worker } from "./types";
 
 const POLL = { refetchInterval: 10_000, refetchOnWindowFocus: true } as const;
 
-export type ListParams = Record<string, string | number | undefined | null>;
+export type ListParams = Record<string, string | number | string[] | undefined | null>;
 
 export const useOrders = (params: ListParams) =>
   useQuery({ queryKey: ["cutting", "orders", params], queryFn: () => api<OrderList>(`/cutting/orders${queryString(params)}`), placeholderData: (previous) => previous, ...POLL });
 
-export const useOrder = (id: string | null) =>
-  useQuery({ queryKey: ["cutting", "order", id], queryFn: () => api<CuttingOrder>(`/cutting/orders/${id}`), enabled: Boolean(id), ...POLL });
+/** `fresh`: refetch on mount even when cached, so an edit form never starts from a stale order. */
+export const useOrder = (id: string | null, fresh = false) =>
+  useQuery({ queryKey: ["cutting", "order", id], queryFn: () => api<CuttingOrder>(`/cutting/orders/${id}`), enabled: Boolean(id), ...POLL, ...(fresh && { refetchOnMount: "always" as const }) });
 
 export const useStopRequests = (enabled: boolean) =>
   useQuery({ queryKey: ["cutting", "stop-requests"], queryFn: () => api<StopRequest[]>("/cutting/stop-requests"), enabled, ...POLL });
 
+export const useChangeNotices = (enabled: boolean) =>
+  useQuery({ queryKey: ["cutting", "change-notices"], queryFn: () => api<ChangeNotice[]>("/cutting/change-notices"), enabled, ...POLL });
+
 export const useEvents = (id: string, enabled: boolean) =>
-  useQuery({ queryKey: ["cutting", "events", id], queryFn: () => api<CuttingEvent[]>(`/cutting/orders/${id}/events`), enabled });
+  useQuery({ queryKey: ["cutting", "events", id], queryFn: () => api<CuttingEvent[]>(`/cutting/orders/${id}/events`), enabled, ...POLL });
 
 export const useMaterials = (includeInactive = false) =>
   useQuery({ queryKey: ["cutting", "materials", includeInactive], queryFn: () => api<Material[]>(`/cutting/materials${queryString({ include_inactive: includeInactive ? "true" : undefined })}`), staleTime: 60_000 });
+
+/** Cutter accounts an engineer can hand a việc to (needs cutting:write). */
+export const useWorkers = (enabled: boolean) =>
+  useQuery({ queryKey: ["cutting", "workers"], queryFn: () => api<Worker[]>("/cutting/workers"), enabled, staleTime: 30_000 });
 
 export const useCustomerOptions = () =>
   useQuery({ queryKey: ["cutting", "customers"], queryFn: () => api<CustomerOption[]>("/cutting/customers"), staleTime: 60_000 });
@@ -43,6 +51,7 @@ export function useOrderAction(orderId: string) {
       if (order) queryClient.setQueryData(["cutting", "order", orderId], order);
       void queryClient.invalidateQueries({ queryKey: ["cutting", "orders"] });
       void queryClient.invalidateQueries({ queryKey: ["cutting", "stop-requests"] });
+      void queryClient.invalidateQueries({ queryKey: ["cutting", "change-notices"] });
       void queryClient.invalidateQueries({ queryKey: ["cutting", "events", orderId] });
     },
     onError: (error) => {

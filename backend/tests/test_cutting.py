@@ -1,6 +1,7 @@
 import uuid
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
+from zoneinfo import ZoneInfo
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -147,7 +148,7 @@ async def make_order(w, lines=None, files=(), customer="c1", **extra):
     body = {
         "client_token": str(uuid.uuid4()),
         "customer_id": str(w.ids[customer]),
-        "due_at": None,
+        "due_on": None,
         "lines": lines or [line(w)],
         "file_ids": list(files),
         **extra,
@@ -197,22 +198,42 @@ async def test_materials(world) -> None:
         409,
         "MATERIAL_EXISTS",
     )
-    await w.mgr.patch(f"/api/cutting/materials/{steel}", json={"is_active": False})
+    # Deleting an unused material removes it for good.
+    assert (await w.mgr.delete(f"/api/cutting/materials/{steel}")).status_code == 204
     assert [m["name"] for m in (await w.c1.get("/api/cutting/materials")).json()] == ["Inox 304"]
     everything = await w.c1.get("/api/cutting/materials", params={"include_inactive": True})
-    assert len(everything.json()) == 2
+    assert len(everything.json()) == 1
+    await error(await w.mgr.delete(f"/api/cutting/materials/{steel}"), 404, "NOT_FOUND")
+
+    # One that old lines use is hidden instead, and adding the name again brings it back.
+    inox = w.materials["Inox 304"]
+    order = await make_order(w)
+    assert (await w.mgr.delete(f"/api/cutting/materials/{inox}")).status_code == 204
+    assert (await w.c1.get("/api/cutting/materials")).json() == []
+    hidden = (await w.c1.get("/api/cutting/materials", params={"include_inactive": True})).json()
+    assert [(m["id"], m["is_active"]) for m in hidden] == [(inox, False)]
+    detail = (await w.eng.get(f"/api/cutting/orders/{order['id']}")).json()
+    assert detail["lines"][0]["material_name"] == "Inox 304"
+    renamed_hidden = await w.mgr.patch(f"/api/cutting/materials/{inox}", json={"name": "Inox"})
+    await error(renamed_hidden, 404, "NOT_FOUND")
+    back = await w.mgr.post("/api/cutting/materials", json={"name": "INOX 304"})
+    assert back.status_code == 201
+    assert back.json() == {"id": inox, "name": "INOX 304", "is_active": True}
     # Writers cannot edit the catalog.
     await error(await w.eng.post("/api/cutting/materials", json={"name": "x"}), 403, "FORBIDDEN")
+    await error(await w.eng.delete(f"/api/cutting/materials/{inox}"), 403, "FORBIDDEN")
 
 
 async def test_create_assigns_sequential_codes_and_is_idempotent(world) -> None:
     w = world
-    first = await make_order(w, due_at="2026-12-20T10:00:00+07:00")
+    first = await make_order(w, due_on="2026-12-20")
     second = await make_order(w)
     assert (first["number"], first["code"], second["code"]) == (1, "PC-0001", "PC-0002")
     assert first["customer"]["name"] == "Cơ khí Minh Phát"
     assert first["created_by"]["name"] == "Lan"
     assert first["lines"][0]["no"] == 1 and first["version"] == 1
+    assert (first["due_on"], first["priority"], first["note"]) == ("2026-12-20", 0, None)
+    assert first["ordered_on"] == datetime.now(ZoneInfo("Asia/Ho_Chi_Minh")).date().isoformat()
 
     token = str(uuid.uuid4())
     body = {
@@ -254,12 +275,21 @@ async def test_create_validation(world) -> None:
     assert (await post(lines=[line(w, thickness=0)])).status_code == 422
     assert (await post(lines=[line(w, quantity=0)])).status_code == 422
     assert (await post(lines=[])).status_code == 422
-    assert (await post(due_at="2026-12-20T10:00:00")).status_code == 422
+    assert (await post(due_on="2026-12-20T10:00:00")).status_code == 422
+    assert (await post(priority=3)).status_code == 422
     assert (await post(lines=[line(w, thickness=1.5)])).json()["lines"][0]["thickness_mm"] == 1.5
 
-    await w.mgr.patch(
-        f"/api/cutting/materials/{w.materials['Thép CT3']}", json={"is_active": False}
-    )
+    # Walk-in customers are typed by name; exactly one of id or name.
+    walk_in = await post(customer_id=None, customer_name="  Anh   Tư  ", note=" giao  sáng ")
+    assert walk_in.status_code == 201, walk_in.text
+    assert walk_in.json()["customer"] == {"id": None, "name": "Anh Tư"}
+    assert walk_in.json()["note"] == "giao  sáng"
+    assert (await post(customer_name="Anh Tư")).status_code == 422
+    assert (await post(customer_id=None)).status_code == 422
+    await error(await post(customer_id=None, customer_name="   "), 422, "INVALID_CUSTOMER")
+
+    await post(lines=[line(w, "Thép CT3")])
+    await w.mgr.delete(f"/api/cutting/materials/{w.materials['Thép CT3']}")
     await error(await post(lines=[line(w, "Thép CT3")]), 422, "MATERIAL_INACTIVE")
 
     # A file staged by someone else (or never uploaded) cannot be attached.
@@ -383,7 +413,7 @@ async def test_revise_rules(world) -> None:
     assert noop.status_code == 200 and noop.json()["version"] == 1
     assert len((await w.eng.get(f"{base}/events")).json()) == 1
 
-    edited = revise_body(order, due_at="2026-12-25T09:00:00+07:00", reason="khách sửa")
+    edited = revise_body(order, due_on="2026-12-25", reason="khách sửa")
     edited["lines"][0]["thickness_mm"] = 2.5
     edited["lines"].append(
         {"material_id": w.materials["Thép CT3"], "thickness_mm": 4, "quantity": 1}
@@ -392,7 +422,7 @@ async def test_revise_rules(world) -> None:
     result = await w.eng.post(f"{base}/revise", json=edited)
     assert result.status_code == 200, result.text
     out = result.json()
-    assert out["version"] == 2 and out["due_at"].startswith("2026-12-25T02:00:00")
+    assert out["version"] == 2 and out["due_on"] == "2026-12-25"
     assert [(x["no"], x["thickness_mm"]) for x in out["lines"]] == [
         (1, 2.5),
         (3, 4.0),
@@ -404,46 +434,53 @@ async def test_revise_rules(world) -> None:
         event["data"]["lines_added"][0]["no"] == 3 and event["data"]["lines_removed"][0]["no"] == 2
     )
 
-    # due_at omitted keeps it; explicit null clears it.
+    # due_on omitted keeps it; explicit null clears it.
     kept = await w.eng.post(f"{base}/revise", json=revise_body(out, reason="x"))
-    assert kept.json()["version"] == 2 and kept.json()["due_at"] is not None
-    cleared = await w.eng.post(f"{base}/revise", json=revise_body(out, due_at=None))
-    assert cleared.json()["due_at"] is None and cleared.json()["version"] == 3
+    assert kept.json()["version"] == 2 and kept.json()["due_on"] is not None
+    cleared = await w.eng.post(f"{base}/revise", json=revise_body(out, due_on=None))
+    assert cleared.json()["due_on"] is None and cleared.json()["version"] == 3
 
     stale = await w.eng.post(f"{base}/revise", json=revise_body(out))
     await error(stale, 409, "ORDER_CHANGED")
     current = cleared.json()
 
-    # Claimed lines are frozen; customer and files too.
+    # A claimed line can be edited and stays with its holder, but not removed.
+    # Once anyone has claimed, drawings can still change but the customer cannot.
     await w.c1.post(f"{base}/claim", json={"line_ids": [current["lines"][0]["id"]]})
     current = (await w.eng.get(base)).json()
     body = revise_body(current)
     body["lines"][0]["quantity"] = 9
-    locked = await w.eng.post(f"{base}/revise", json=body)
-    await error(locked, 409, "LINE_LOCKED")
-    assert "Cắt 01" in locked.json()["error"]["message"]
-    await error(
-        await w.eng.post(f"{base}/revise", json=revise_body(current, lines=body["lines"][1:])),
-        409,
-        "LINE_LOCKED",
+    edited = await w.eng.post(f"{base}/revise", json=body)
+    assert edited.status_code == 200, edited.text
+    first = edited.json()["lines"][0]
+    assert first["quantity"] == 9 and first["status"] == "CLAIMED"
+    assert first["claimed_by"]["name"] == "Cắt 01"
+    event = (await w.eng.get(f"{base}/events")).json()[0]
+    assert event["data"]["lines_changed"] == [{"no": 1, "changes": {"quantity": [3, 9]}}]
+    current = edited.json()
+    removed = await w.eng.post(
+        f"{base}/revise", json=revise_body(current, lines=revise_body(current)["lines"][1:])
     )
+    await error(removed, 409, "LINE_LOCKED")
+    assert "Cắt 01" in removed.json()["error"]["message"]
     await error(
         await w.eng.post(f"{base}/revise", json=revise_body(current, customer_id=str(w.ids["c2"]))),
         409,
         "ORDER_IN_PROGRESS",
     )
-    await error(
-        await w.eng.post(f"{base}/revise", json=revise_body(current, file_ids=[])),
-        409,
-        "ORDER_IN_PROGRESS",
-    )
-    open_line = revise_body(current, due_at="2026-12-30T09:00:00+07:00")
+    no_files = await w.eng.post(f"{base}/revise", json=revise_body(current, file_ids=[]))
+    assert no_files.status_code == 200 and no_files.json()["files"] == []
+    current = no_files.json()
+    open_line = revise_body(current, due_on="2026-12-30")
     open_line["lines"][1]["quantity"] = 8
     assert (await w.eng.post(f"{base}/revise", json=open_line)).status_code == 200
 
     # Removing every open line would fake a completion: refused, recall instead.
     await w.c1.post(f"{base}/lines/{current['lines'][0]['id']}/complete")
     latest = (await w.eng.get(base)).json()
+    done_edit = revise_body(latest)
+    done_edit["lines"][0]["quantity"] = 4
+    await error(await w.eng.post(f"{base}/revise", json=done_edit), 409, "LINE_LOCKED")
     only_done = revise_body(latest, lines=revise_body(latest)["lines"][:1])
     await error(await w.eng.post(f"{base}/revise", json=only_done), 422, "NO_OPEN_LINE")
     assert (await w.eng.get(base)).json()["status"] == "OPEN"
@@ -455,9 +492,7 @@ async def test_claim_from_a_stale_screen_is_refused(world) -> None:
     base = f"/api/cutting/orders/{order['id']}"
     a, b = [x["id"] for x in order["lines"]]
     seen = order["content_version"]
-    due_only = await w.eng.post(
-        f"{base}/revise", json=revise_body(order, due_at="2026-12-30T09:00:00+07:00")
-    )
+    due_only = await w.eng.post(f"{base}/revise", json=revise_body(order, due_on="2026-12-30"))
     assert due_only.json()["content_version"] == seen + 1
     body = revise_body(due_only.json())
     body["lines"][0]["quantity"] = 7
@@ -471,7 +506,7 @@ async def test_claim_from_a_stale_screen_is_refused(world) -> None:
     other = {"line_ids": [b], "content_version": edited["content_version"]}
     assert (await w.c2.post(f"{base}/claim", json=other)).status_code == 200
     # Nor do claims make the engineer's form stale: it was loaded before both claims.
-    later = await w.eng.post(f"{base}/revise", json=revise_body(edited, due_at=None))
+    later = await w.eng.post(f"{base}/revise", json=revise_body(edited, due_on=None))
     assert later.status_code == 200, later.text
 
 
@@ -575,7 +610,7 @@ async def test_list_filters_tabs_search_pagination_and_facets(world) -> None:
         w,
         lines=[line(w, "Inox 304", 2), line(w, "Thép CT3", 4)],
         files=[f["id"]],
-        due_at="2026-12-30T09:00:00+07:00",
+        due_on="2026-12-30",
     )
     o2 = await make_order(w, lines=[line(w, "Inox 304", 4)], customer="c2")
     o3 = await make_order(w, lines=[line(w, "Thép CT3", 2)])
@@ -592,6 +627,13 @@ async def test_list_filters_tabs_search_pagination_and_facets(world) -> None:
     assert (await ids(material_id=steel, thickness=4))[0] == ["PC-0001"]
     assert (await ids(material_id=inox, thickness="4.000"))[0] == ["PC-0002"]
     assert (await ids(thickness=2))[0] == ["PC-0001", "PC-0003"]
+    # Several values: any of them, still on the same line.
+    assert (await ids(material_id=[inox, steel], thickness=4))[0] == ["PC-0001", "PC-0002"]
+    assert (await ids(material_id=inox, thickness=[2, 4]))[0] == ["PC-0001", "PC-0002"]
+    assert (await ids(material_id=steel, thickness=[2, "4.0"]))[0] == ["PC-0001", "PC-0003"]
+    too_many = {"material_id": [inox] * 51}
+    assert (await w.c1.get("/api/cutting/orders", params=too_many)).status_code == 422
+    assert (await w.c1.get("/api/cutting/orders", params={"thickness": [2, 0]})).status_code == 422
     assert (await ids(customer_id=str(w.ids["c2"])))[0] == ["PC-0002"]
     # Search by code, bare number, customer name and attached file name.
     assert (await ids(q="PC-0003"))[0] == ["PC-0003"]
@@ -622,6 +664,8 @@ async def test_list_filters_tabs_search_pagination_and_facets(world) -> None:
     assert data["facets"]["thicknesses"] == [{"value": 4.0, "count": 1}]  # inox only
     _, data = await ids(material_id=steel)
     assert data["facets"]["thicknesses"] == [{"value": 2.0, "count": 1}, {"value": 4.0, "count": 1}]
+    _, data = await ids(material_id=[inox, steel])
+    assert data["facets"]["thicknesses"] == [{"value": 2.0, "count": 1}, {"value": 4.0, "count": 2}]
     assert len(data["facets"]["materials"]) == 2  # ignores its own filter
 
     # Pagination never repeats an order and totals are counted before slicing.
@@ -721,3 +765,250 @@ async def test_cutting_only_accounts_cannot_reach_other_apis(world) -> None:
         403,
         "FORBIDDEN",
     )
+
+
+async def test_holder_is_told_about_edits_until_acknowledged(world) -> None:
+    w = world
+    order = await make_order(w, lines=[line(w), line(w, thickness=3)])
+    base = f"/api/cutting/orders/{order['id']}"
+    a, b = [x["id"] for x in order["lines"]]
+    await w.c1.post(f"{base}/claim", json={"line_ids": [a, b]})
+    assert (await w.c1.get("/api/cutting/change-notices")).json() == []  # claiming is not an edit
+
+    body = revise_body((await w.eng.get(base)).json())
+    body["lines"][0]["quantity"] = 7
+    edited = (await w.eng.post(f"{base}/revise", json=body)).json()
+    notices = (await w.c1.get("/api/cutting/change-notices")).json()
+    assert [n["code"] for n in notices] == [order["code"]]
+    assert len(notices[0]["events"]) == 1  # two held lines, one edit
+    assert notices[0]["events"][0]["data"]["lines_changed"] == [
+        {"no": 1, "changes": {"quantity": [3, 7]}}
+    ]
+    assert (await w.c2.get("/api/cutting/change-notices")).json() == []
+
+    assert (await w.c1.post(f"{base}/acknowledge-changes")).status_code == 204
+    assert (await w.c1.get("/api/cutting/change-notices")).json() == []
+
+    again = (
+        await w.eng.post(f"{base}/revise", json=revise_body(edited, due_on="2026-12-30"))
+    ).json()
+    assert len((await w.c1.get("/api/cutting/change-notices")).json()) == 1
+    # Handing both lines back drops the notice; a later claim starts clean.
+    for line_id in (a, b):
+        await w.c1.post(f"{base}/lines/{line_id}/release")
+    assert (await w.c1.get("/api/cutting/change-notices")).json() == []
+    claim = {"line_ids": [a], "content_version": again["content_version"]}
+    assert (await w.c1.post(f"{base}/claim", json=claim)).status_code == 200
+    assert (await w.c1.get("/api/cutting/change-notices")).json() == []
+
+
+async def test_review_fixes_stale_done_ack_until_and_files_kept(world) -> None:
+    w = world
+    drawing = await upload(w.eng, "keep.dxf")
+    order = await make_order(
+        w, lines=[line(w, quantity=10), line(w, thickness=3)], files=[drawing["id"]]
+    )
+    base = f"/api/cutting/orders/{order['id']}"
+    a = order["lines"][0]["id"]
+    await w.c1.post(f"{base}/claim", json={"line_ids": [a]})
+    seen = (await w.c1.get(base)).json()
+
+    # E1: the cutter is shown it; E2 lands before they tap "Đã biết".
+    body = revise_body(seen)
+    body["lines"][0]["quantity"] = 20
+    body.pop("file_ids")  # left out = drawings unchanged
+    e1 = (await w.eng.post(f"{base}/revise", json=body)).json()
+    assert [f["name"] for f in e1["files"]] == ["keep.dxf"]
+    shown = (await w.c1.get("/api/cutting/change-notices")).json()[0]["events"]
+    body = revise_body(e1)
+    body["lines"][0]["quantity"] = 25
+    e2 = (await w.eng.post(f"{base}/revise", json=body)).json()
+    ack = await w.c1.post(f"{base}/acknowledge-changes", json={"until": shown[-1]["created_at"]})
+    assert ack.status_code == 204
+    left = (await w.c1.get("/api/cutting/change-notices")).json()
+    assert [e["data"]["lines_changed"][0]["changes"]["quantity"] for e in left[0]["events"]] == [
+        [20, 25]
+    ]
+
+    # Xong from a screen showing the old spec is refused; from the current one it sticks.
+    stale = await w.c1.post(
+        f"{base}/lines/{a}/complete", json={"content_version": seen["content_version"]}
+    )
+    await error(stale, 409, "ORDER_CHANGED")
+    fresh = await w.c1.post(
+        f"{base}/lines/{a}/complete", json={"content_version": e2["content_version"]}
+    )
+    assert fresh.status_code == 200 and fresh.json()["lines"][0]["status"] == "DONE"
+
+
+async def test_missing_drawing_alerts_and_staged_quota(world, monkeypatch) -> None:
+    w = world
+    import pathlib
+
+    from app.services import cutting_service
+
+    drawing = await upload(w.eng, "gone.dxf")
+    await make_order(w, files=[drawing["id"]])
+    for path in pathlib.Path(settings.cutting_files_dir).rglob("*"):
+        if path.is_file():
+            path.unlink()
+    missing = await w.eng.get(f"/api/cutting/files/{drawing['id']}/content")
+    await error(missing, 500, "CUTTING_FILE_MISSING")
+
+    monkeypatch.setattr(cutting_service, "STAGED_QUOTA_BYTES", 20)
+    await upload(w.eng, "a.dxf", body=b"x" * 15)
+    over = await w.eng.post("/api/cutting/files", params={"name": "b.dxf"}, content=b"x" * 10)
+    await error(over, 413, "FILE_TOO_LARGE")
+    await upload(w.eng, "c.dxf", body=b"x" * 5)
+    full = await w.eng.post("/api/cutting/files", params={"name": "d.dxf"}, content=b"x")
+    await error(full, 413, "STAGED_QUOTA")
+
+    long_key = await w.mgr.post("/api/cutting/materials", json={"name": "ß" * 60})
+    await error(long_key, 422, "INVALID_NAME")
+
+
+async def test_engineer_assigns_marks_done_and_reopens(world) -> None:
+    w = world
+    async with w.factory() as db:
+        admin_role = await db.scalar(select(Role).where(Role.code == "ADMIN"))
+        cutter_role = await db.scalar(select(Role).where(Role.code == "CUTTER1"))
+        boss = User(email="boss@zbridge.vn", password_hash="x", role_id=admin_role.id)
+        gone = User(email="gone@zbridge.vn", password_hash="x", role_id=cutter_role.id)
+        gone.is_active = False
+        db.add_all([boss, gone])
+        await db.commit()
+        boss_id, gone_id = str(boss.id), str(gone.id)
+
+    # Only active accounts whose role is given cutting:work; admins hold everything, left out.
+    workers = (await w.eng.get("/api/cutting/workers")).json()
+    assert [(x["name"], x["holding"]) for x in workers] == [("Cắt 01", 0), ("Cắt 02", 0)]
+    await error(await w.c1.get("/api/cutting/workers"), 403, "FORBIDDEN")
+    c1_id = workers[0]["id"]
+
+    order = await make_order(w, lines=[line(w), line(w, thickness=3), line(w, thickness=4)])
+    base = f"/api/cutting/orders/{order['id']}"
+    a, b, c = [x["id"] for x in order["lines"]]
+
+    assigned = await w.eng.post(f"{base}/lines/{a}/assign", json={"user_id": c1_id})
+    assert assigned.status_code == 200, assigned.text
+    first = assigned.json()["lines"][0]
+    assert (first["status"], first["claimed_by"]["name"]) == ("CLAIMED", "Cắt 01")
+    again = await w.eng.post(f"{base}/lines/{a}/assign", json={"user_id": workers[1]["id"]})
+    await error(again, 409, "LINE_TAKEN")
+    for bad in (boss_id, gone_id, str(uuid.uuid4())):
+        refused = await w.eng.post(f"{base}/lines/{b}/assign", json={"user_id": bad})
+        await error(refused, 422, "WORKER_INVALID")
+    await error(
+        await w.c1.post(f"{base}/lines/{b}/assign", json={"user_id": c1_id}), 403, "FORBIDDEN"
+    )
+    assert (await w.eng.get("/api/cutting/workers")).json()[0]["holding"] == 1
+
+    # The cutter is told about the hand-over until "Đã biết"; a later edit is a fresh notice.
+    notices = (await w.c1.get("/api/cutting/change-notices")).json()
+    assert [e["type"] for e in notices[0]["events"]] == ["assigned"]
+    assert notices[0]["events"][0]["data"] == {"to": "Cắt 01"}
+    until = notices[0]["events"][-1]["created_at"]
+    await w.c1.post(f"{base}/acknowledge-changes", json={"until": until})
+    assert (await w.c1.get("/api/cutting/change-notices")).json() == []
+    current = (await w.eng.get(base)).json()
+    await w.eng.post(f"{base}/revise", json=revise_body(current, note="đổi"))
+    notices = (await w.c1.get("/api/cutting/change-notices")).json()
+    assert [e["type"] for e in notices[0]["events"]] == ["revised"]
+    assert (await w.c2.get("/api/cutting/change-notices")).json() == []
+
+    # Marking a held line done keeps its holder; the holder cannot undo the engineer's Xong.
+    done = (await w.eng.post(f"{base}/lines/{a}/mark-done")).json()["lines"][0]
+    assert done["status"] == "DONE" and done["claimed_by"]["name"] == "Cắt 01"
+    assert done["completed_by"]["name"] == "Lan"
+    await error(await w.c1.post(f"{base}/lines/{a}/reopen"), 409, "NOT_YOUR_LINE")
+    await error(await w.c1.post(f"{base}/lines/{b}/mark-done"), 403, "FORBIDDEN")
+    straight = (await w.eng.post(f"{base}/lines/{b}/mark-done")).json()["lines"][1]
+    assert straight["status"] == "DONE" and straight["claimed_by"] is None
+
+    # The last line done by its cutter closes the order; marking one undone reopens it.
+    await w.c1.post(f"{base}/claim", json={"line_ids": [c]})
+    closed = (await w.c1.post(f"{base}/lines/{c}/complete")).json()
+    assert closed["status"] == "DONE" and closed["lines"][2]["completed_by"]["name"] == "Cắt 01"
+    reopened = (await w.eng.post(f"{base}/lines/{b}/mark-open")).json()
+    assert reopened["status"] == "OPEN" and reopened["lines"][1]["status"] == "OPEN"
+    back = (await w.eng.post(f"{base}/lines/{a}/mark-open")).json()["lines"][0]
+    assert (back["status"], back["claimed_by"]["name"], back["completed_by"]) == (
+        "CLAIMED",
+        "Cắt 01",
+        None,
+    )
+    types = [e["type"] for e in (await w.eng.get(f"{base}/events")).json()]
+    assert types[:4] == ["marked_open", "order_reopened", "marked_open", "order_completed"]
+
+    # The holder is told the line is back; the edit made before it was done is no longer news.
+    notices = (await w.c1.get("/api/cutting/change-notices")).json()
+    assert [e["type"] for e in notices[0]["events"]] == ["marked_open"]
+    until = notices[0]["events"][-1]["created_at"]
+    await w.c1.post(f"{base}/acknowledge-changes", json={"until": until})
+    assert (await w.c1.get("/api/cutting/change-notices")).json() == []
+
+    # A done line whose holder's account is gone goes back to OPEN, not to a CLAIMED nobody holds.
+    async with w.factory() as db:
+        held = await db.get(CuttingLine, uuid.UUID(c))
+        held.claimed_by_user_id = None
+        await db.commit()
+    orphan = (await w.eng.post(f"{base}/lines/{c}/mark-open")).json()["lines"][2]
+    assert (orphan["status"], orphan["claimed_by"]) == ("OPEN", None)
+
+    latest = (await w.eng.get(base)).json()
+    await w.eng.post(f"{base}/recall", json={"expected_version": latest["version"]})
+    for verb in ("mark-done", "mark-open"):
+        await error(await w.eng.post(f"{base}/lines/{a}/{verb}"), 409, "ORDER_RECALLED")
+    refused = await w.eng.post(f"{base}/lines/{b}/assign", json={"user_id": c1_id})
+    await error(refused, 409, "ORDER_RECALLED")
+
+
+async def test_order_day_priority_note_walk_in_and_filters(world) -> None:
+    w = world
+    o1 = await make_order(w, ordered_on="2026-12-01", due_on="2026-12-25")
+    o2 = await make_order(w, ordered_on="2026-12-10", priority=2, customer="c2")
+    o3 = await make_order(w, ordered_on="2026-12-15", priority=1, due_on="2026-12-20")
+
+    async def codes(**params):
+        listing = await w.eng.get("/api/cutting/orders", params=params)
+        assert listing.status_code == 200, listing.text
+        return [item["code"] for item in listing.json()["items"]]
+
+    # Gấp first, then ưu tiên, then by due day.
+    assert await codes() == [o2["code"], o3["code"], o1["code"]]
+    assert await codes(ordered_from="2026-12-05") == [o2["code"], o3["code"]]
+    assert await codes(ordered_to="2026-12-10") == [o2["code"], o1["code"]]
+    assert await codes(ordered_from="2026-12-11", ordered_to="2026-12-15") == [o3["code"]]
+    assert (await w.eng.get("/api/cutting/orders", params={"ordered_from": "x"})).status_code == 422
+
+    base = f"/api/cutting/orders/{o1['id']}"
+    body = revise_body(o1, ordered_on="2026-12-02", priority=1, note="  khách lấy trước ")
+    edited = (await w.eng.post(f"{base}/revise", json=body)).json()
+    assert (edited["ordered_on"], edited["priority"], edited["note"]) == (
+        "2026-12-02",
+        1,
+        "khách lấy trước",
+    )
+    data = (await w.eng.get(f"{base}/events")).json()[0]["data"]
+    assert data["ordered_on"] == ["2026-12-01", "2026-12-02"]
+    assert data["priority"] == [0, 1] and data["note"] == [None, "khách lấy trước"]
+    # Omitted fields are kept.
+    same = await w.eng.post(f"{base}/revise", json=revise_body(edited))
+    assert same.json()["content_version"] == edited["content_version"]
+
+    # Switch to a walk-in and back while nobody holds a line; not once someone does.
+    walk_in = await w.eng.post(f"{base}/revise", json=revise_body(edited, customer_name="Chú Ba"))
+    assert walk_in.json()["customer"] == {"id": None, "name": "Chú Ba"}
+    unchanged = await w.eng.post(
+        f"{base}/revise", json=revise_body(walk_in.json(), customer_name=" Chú  Ba ")
+    )
+    assert unchanged.json()["content_version"] == walk_in.json()["content_version"]
+    await w.c1.post(f"{base}/claim", json={"line_ids": [edited["lines"][0]["id"]]})
+    current = (await w.eng.get(base)).json()
+    await error(
+        await w.eng.post(f"{base}/revise", json=revise_body(current, customer_name="Cô Tư")),
+        409,
+        "ORDER_IN_PROGRESS",
+    )
+    linked = revise_body(current, customer_id=str(w.ids["c1"]), customer_name="x")
+    assert (await w.eng.post(f"{base}/revise", json=linked)).status_code == 422

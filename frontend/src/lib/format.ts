@@ -56,10 +56,10 @@ export function nowDatetimeLocalValue() {
 }
 
 export function initials(name?: string | null) {
-  return (name || "ZG")
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part) => part[0])
-    .join("")
-    .toUpperCase();
+  // "Lan (Kỹ thuật)" → "LA", "Cắt 01" → "C1": drop bracketed notes, keep a trailing machine number.
+  const words = (name || "ZG").replace(/\(.*?\)/g, " ").split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  if (words.length === 0) return "ZG";
+  const last = words[words.length - 1];
+  if (words.length > 1 && /^\d{1,2}$/.test(last)) return (words[0][0] + String(Number(last))).toUpperCase();
+  return (words.length > 1 ? words[0][0] + words[1][0] : words[0].slice(0, 2)).toUpperCase();
 }

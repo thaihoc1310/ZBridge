@@ -186,7 +186,7 @@ export function StaffRosterSection({ canEdit }: { canEdit: boolean }) {
 
 function StaffAvatar({ name, url }: { name: string; url: string | null }) {
   return (
-    <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gradient-to-br from-emerald-100 to-teal-100 text-xs font-semibold text-success-fg">
+    <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-emerald-100 text-xs font-semibold text-success-fg">
       {url ? (
         <img src={url} alt="" className="h-full w-full object-cover" />
       ) : name ? (

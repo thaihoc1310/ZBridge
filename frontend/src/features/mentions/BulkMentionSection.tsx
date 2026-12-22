@@ -277,7 +277,7 @@ export function BulkMentionSection({ canEdit }: { canEdit: boolean }) {
                 {row.missing_members.length > 0 && (
                   <span
                     title={`${row.missing_members.join(", ")} không phải thành viên nhóm Zalo này nên sẽ không được ghi vào danh sách tag của khách hàng này.`}
-                    className="flex max-w-56 shrink-0 items-start gap-1 rounded-lg bg-warning-bg px-2 py-1 text-[11px] font-medium leading-snug text-warning-fg"
+                    className="flex max-w-56 shrink-0 items-start gap-1 rounded-lg bg-warning-bg px-2 py-1 text-xs font-medium leading-snug text-warning-fg"
                   >
                     <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
                     <span>

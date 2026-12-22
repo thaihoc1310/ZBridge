@@ -42,7 +42,7 @@ export function CadViewer({ file, onClose, className, fullscreen }: { file: Cutt
             if (cancelled) return;
             text = await dwgToDxf(await blob.arrayBuffer());
             dxfCache.set(file.id, text);
-            if (dxfCache.size > 8) dxfCache.delete(dxfCache.keys().next().value!);
+            if (dxfCache.size > 3) dxfCache.delete(dxfCache.keys().next().value!);
           }
           dxf = new Blob([text], { type: "application/dxf" });
         } else dxf = new Blob([decodeDxf(await blob.arrayBuffer())], { type: "application/dxf" });
@@ -52,6 +52,8 @@ export function CadViewer({ file, onClose, className, fullscreen }: { file: Cutt
         if (cancelled || !box.current) return;
         const instance = new Viewer(box.current, { clearColor: new three.Color(dark ? BG_DARK : BG_LIGHT), autoResize: true, colorCorrection: true });
         viewer.current = instance;
+        // Browser zoom changes devicePixelRatio; the viewer only reads it once, so the drawing would turn blurry.
+        instance.Subscribe("resized", () => instance.GetRenderer()?.setPixelRatio(window.devicePixelRatio));
         await instance.Load({ url: blobUrl, fonts: [fontUrl] });
         if (cancelled) return;
         setLayers([...instance.GetLayers(true)].map((layer) => ({ ...layer, on: layer.visible })));
@@ -63,6 +65,7 @@ export function CadViewer({ file, onClose, className, fullscreen }: { file: Cutt
     return () => {
       cancelled = true;
       abort.abort();
+      viewer.current?.GetRenderer()?.forceContextLoss();
       viewer.current?.Destroy();
       viewer.current = null;
       if (blobUrl) URL.revokeObjectURL(blobUrl);
@@ -96,11 +99,12 @@ export function CadViewer({ file, onClose, className, fullscreen }: { file: Cutt
       return { ...layer, on: !layer.on };
     }));
   };
-  const tool = "inline-flex h-11 min-w-11 items-center justify-center gap-2 rounded-xl border border-white/15 bg-black/45 px-3 text-sm font-semibold text-white backdrop-blur transition hover:bg-black/65 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent";
+  const tool = "inline-flex h-11 min-w-11 items-center justify-center gap-2 rounded-xl border border-white/15 bg-black/45 px-3 text-sm font-semibold text-white transition hover:bg-black/65 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
 
   return (
-    <div className={cn("relative overflow-hidden rounded-2xl border border-border bg-[#0b1220]", className)}>
-      <div ref={box} className={cn("absolute inset-0", dark ? "bg-[#0b1220]" : "bg-slate-50")} />
+    <div className={cn("relative overflow-hidden rounded-xl border border-border bg-[#0b1220]", className)}>
+      {/* dxf-viewer sets position:relative on its container, so the container must not be the absolute layer itself: it would collapse to 0 height and later resizes would be ignored. */}
+      <div className="absolute inset-0"><div ref={box} className={cn("h-full w-full", dark ? "bg-[#0b1220]" : "bg-slate-50")} /></div>
       {state === "ready" && (
         <div className="absolute right-3 top-3 z-10 flex gap-2">
           <button className={tool} onClick={fit} aria-label="Vừa khung"><Maximize className="h-4 w-4" /><span className={fullscreen ? "" : "hidden sm:inline"}>Vừa khung</span></button>
@@ -111,7 +115,7 @@ export function CadViewer({ file, onClose, className, fullscreen }: { file: Cutt
         </div>
       )}
       {layersOpen && state === "ready" && (
-        <ul className="app-scrollbar absolute right-3 top-16 z-10 max-h-[60%] w-60 space-y-0.5 overflow-auto rounded-2xl border border-white/15 bg-black/70 p-2 text-sm text-white backdrop-blur">
+        <ul className="app-scrollbar absolute right-3 top-16 z-10 max-h-[60%] w-60 space-y-0.5 overflow-auto rounded-xl border border-white/15 bg-black/70 p-2 text-sm text-white">
           {layers.map((layer) => (
             <li key={layer.name}>
               <label className="flex min-h-10 cursor-pointer items-center gap-3 rounded-lg px-2 hover:bg-white/10">

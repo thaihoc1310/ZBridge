@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import enum
 import uuid
-from datetime import datetime, time
+from datetime import date, datetime, time
 from decimal import Decimal
 
 from sqlalchemy import (
@@ -10,6 +10,7 @@ from sqlalchemy import (
     BigInteger,
     Boolean,
     CheckConstraint,
+    Date,
     DateTime,
     Enum,
     Float,
@@ -17,6 +18,7 @@ from sqlalchemy import (
     Index,
     Integer,
     Numeric,
+    SmallInteger,
     String,
     Text,
     Time,
@@ -859,7 +861,8 @@ class CuttingMaterial(TimestampMixin, Base):
 class CuttingOrder(TimestampMixin, Base):
     __tablename__ = "cutting_orders"
     __table_args__ = (
-        Index("ix_cutting_orders_status_due", "status", "due_at"),
+        CheckConstraint("priority BETWEEN 0 AND 2", name="ck_cutting_orders_priority"),
+        Index("ix_cutting_orders_status_due", "status", "due_on"),
         Index("ix_cutting_orders_status_completed", "status", "completed_at"),
         Index("ix_cutting_orders_status_recalled", "status", "recalled_at"),
         Index("ix_cutting_orders_customer_id", "customer_id"),
@@ -868,10 +871,18 @@ class CuttingOrder(TimestampMixin, Base):
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     number: Mapped[int] = mapped_column(Integer, unique=True, nullable=False)
     client_token: Mapped[uuid.UUID | None] = mapped_column(Uuid, unique=True)
-    customer_id: Mapped[uuid.UUID] = mapped_column(
-        Uuid, ForeignKey("customers.id", ondelete="RESTRICT"), nullable=False
+    #: NULL for a walk-in customer typed by name ("khách lẻ").
+    customer_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("customers.id", ondelete="RESTRICT")
     )
     customer_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    #: Vietnam calendar day the customer ordered; defaults to the day the order was created.
+    ordered_on: Mapped[date] = mapped_column(Date, nullable=False)
+    #: 0 thường, 1 ưu tiên, 2 gấp; open orders list by priority, then due day.
+    priority: Mapped[int] = mapped_column(
+        SmallInteger, default=0, server_default="0", nullable=False
+    )
+    note: Mapped[str | None] = mapped_column(Text)
     status: Mapped[CuttingOrderStatus] = mapped_column(
         Enum(CuttingOrderStatus, native_enum=False, length=16),
         default=CuttingOrderStatus.OPEN,
@@ -888,7 +899,8 @@ class CuttingOrder(TimestampMixin, Base):
     next_line_no: Mapped[int] = mapped_column(
         Integer, default=1, server_default="1", nullable=False
     )
-    due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    #: Vietnam calendar day; late once that day has passed.
+    due_on: Mapped[date | None] = mapped_column(Date)
     created_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid, ForeignKey("users.id", ondelete="SET NULL")
     )
@@ -946,7 +958,14 @@ class CuttingLine(TimestampMixin, Base):
     claimed_by_name: Mapped[str | None] = mapped_column(String(255))
     claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Whoever pressed Xong: the holder, or an engineer marking it done.
+    completed_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="SET NULL")
+    )
+    completed_by_name: Mapped[str | None] = mapped_column(String(255))
     recall_acknowledged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Holder last dismissed the "phiếu vừa sửa" notice; null means since claimed_at.
+    changes_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     order: Mapped[CuttingOrder] = relationship(back_populates="lines")
 

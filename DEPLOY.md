@@ -269,7 +269,7 @@ Cần `FPTAI_API_KEY` trong `.env.prod`. Chi phí đo bằng `backend/bench` kho
 `MENTION_CLASSIFICATION_STUCK`** về Telegram.
 
 Nội dung tin nhắn dùng làm ngữ cảnh chỉ lưu `MENTION_CONTEXT_RETENTION_HOURS` giờ
-(mặc định 24) rồi bị xoá tự động; riêng tin nguồn của vòng đang chạy được giữ lại
+(mặc định 168 = 7 ngày) rồi bị xoá tự động; riêng tin nguồn của vòng đang chạy được giữ lại
 đến khi task kết thúc.
 
 ## 9. Backup và phục hồi
@@ -329,13 +329,33 @@ gpg -d /tmp/restore/postgres-YYYYmmdd-HHMMSS.sql.gz.gpg | gunzip | \
 
 ### Phục hồi bản vẽ phiếu cắt
 
-Lấy gói `cutting-files-*` **cùng mốc giờ** với dump database vừa phục hồi; gói khác
-mốc sẽ thừa hoặc thiếu tệp so với các dòng `cutting_files` trong DB.
+Bản vẽ được đóng gói **mỗi ngày một lần** ở lượt backup tối (18:00 giờ VN), giữ
+`CUTTING_RETENTION_DAYS` (mặc định 7) ngày, cả ở máy lẫn trên bucket (script tự xoá gói cũ trên remote). Lấy gói `cutting-files-*` **mới nhất không cũ
+hơn** dump database vừa phục hồi: bản vẽ chỉ được thêm theo UUID nên gói mới hơn chỉ thừa
+tệp (vô hại); gói cũ hơn sẽ thiếu bản vẽ tải lên sau đó, và tải những tệp đó sẽ báo
+`CUTTING_FILE_MISSING` về Telegram.
 
 ```bash
 gpg -d /tmp/restore/cutting-files-YYYYmmdd-HHMMSS.tgz.gpg | \
-  docker run --rm -i -v zbridge_cutting-files:/data alpine tar xzf - -C /data
+  docker run --rm -i -v zbridge_cutting-files:/data alpine \
+  sh -c 'tar xzf - -C /data && chown -R 10001:10001 /data'
 ```
+
+### Lần deploy đầu có phiếu cắt
+
+- Migration `0035_cutting_orders`, `0036_cutting_change_notices` và `0037_cutting_order_details` chạy tự
+  động qua `migrate`.
+- Role "Thợ cắt" / "Kỹ thuật cắt" **không seed sẵn**: admin tạo trong UI (quyền
+  `cutting:read` + `cutting:work`, và `cutting:read` + `cutting:write`), rồi tạo mỗi máy cắt
+  một tài khoản.
+  Danh sách "Giao cho thợ" của kỹ thuật là các tài khoản đang hoạt động có role chứa
+  `cutting:work` (role ADMIN có mọi quyền nên không nằm trong danh sách).
+- Danh mục chất liệu ban đầu trống; người có `cutting_material:manage` thêm trong trang Phiếu cắt.
+- Giới hạn tệp 50 MB đang cố định ở 3 nơi: `CUTTING_MAX_FILE_MB` (backend, mặc định 50),
+  `frontend/src/features/cutting/form/uploads.tsx` và nginx `client_max_body_size 60m`.
+  Muốn đổi thì đổi cả ba, nginx luôn lớn hơn backend.
+- Xem dung lượng bản vẽ: `sudo docker system df -v | grep cutting-files`. `backup.sh` báo
+  `DISK_LOW` khi ổ chứa backup dùng quá `DISK_ALERT_PERCENT` (mặc định 85%).
 
 ### Phục hồi session Zalo (để đỡ quét QR lại)
 

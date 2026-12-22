@@ -33,7 +33,7 @@ function DebtBar({
     <div>
       <div className="mb-1.5 flex items-baseline justify-between gap-3">
         <span className="text-xs font-medium text-muted-foreground">{label}</span>
-        <span className={`font-display text-xl leading-none ${valueClass}`}>{value}</span>
+        <span className={`font-semibold text-xl leading-none ${valueClass}`}>{value}</span>
       </div>
       <div className={`flex h-9 items-center overflow-hidden rounded-lg ${trackClass}`}>
         <div
@@ -63,7 +63,7 @@ function DebtChart({ data }: { data?: Dashboard }) {
     <article className="card min-w-0 p-4">
       <div className="flex items-center justify-between gap-3">
         <div>
-          <p className="text-sm font-semibold">Tình trạng công nợ</p>
+          <p className="text-base font-semibold">Tình trạng công nợ</p>
           <p className="mt-0.5 text-xs text-muted-foreground">
             {total ? `${total} khách hàng` : "Phân bố trên toàn bộ khách hàng"}
           </p>
@@ -126,7 +126,7 @@ function DebtFunnel({ data }: { data?: Dashboard }) {
       <div className="flex items-baseline justify-between gap-3">
         <p className="text-xs font-medium text-muted-foreground">Nhắc công nợ tháng này</p>
         {historyLink && (
-          <Link to={historyLink} className="text-[11px] text-muted-foreground transition hover:text-accent">
+          <Link to={historyLink} className="text-xs text-muted-foreground transition hover:text-accent">
             Lịch sử →
           </Link>
         )}
@@ -139,15 +139,15 @@ function DebtFunnel({ data }: { data?: Dashboard }) {
             className="rounded-lg bg-accent-soft px-2.5 py-2"
             title="Số lượt nhắc đã gửi xong. Mỗi lượt gồm 3 tin nhắn: ảnh, link và nội dung."
           >
-            <dd className="font-display text-lg leading-none text-accent">{sent}</dd>
-            <dt className="mt-1 text-[10px] leading-tight text-muted-foreground">đã gửi</dt>
+            <dd className="font-semibold text-lg leading-none text-accent">{sent}</dd>
+            <dt className="mt-1 text-xs leading-tight text-muted-foreground">đã gửi</dt>
           </div>
           <div
             className="rounded-lg bg-success-bg px-2.5 py-2"
             title="Đã lên lịch nhắc, nhưng khách được đánh dấu đã thanh toán trước khi bot gửi nên bot bỏ qua."
           >
-            <dd className="font-display text-lg leading-none text-success-fg">{skipped}</dd>
-            <dt className="mt-1 text-[10px] leading-tight text-muted-foreground">không cần nhắc</dt>
+            <dd className="font-semibold text-lg leading-none text-success-fg">{skipped}</dd>
+            <dt className="mt-1 text-xs leading-tight text-muted-foreground">không cần nhắc</dt>
           </div>
           <div
             className="rounded-lg bg-danger-bg px-2.5 py-2"
@@ -157,8 +157,8 @@ function DebtFunnel({ data }: { data?: Dashboard }) {
               " Khác với ô “Thất bại hôm nay” phía trên — ô đó đếm từng lần gửi lỗi."
             }
           >
-            <dd className="font-display text-lg leading-none text-danger-fg">{failed}</dd>
-            <dt className="mt-1 text-[10px] leading-tight text-muted-foreground">thất bại</dt>
+            <dd className="font-semibold text-lg leading-none text-danger-fg">{failed}</dd>
+            <dt className="mt-1 text-xs leading-tight text-muted-foreground">thất bại</dt>
           </div>
         </dl>
       )}
@@ -175,7 +175,7 @@ function HourlyMessagesChart({ data }: { data?: Dashboard }) {
     <article className="card min-w-0 p-4">
       <div className="flex items-center justify-between gap-3">
         <div>
-          <p className="text-sm font-semibold">Tin nhắn gửi theo giờ</p>
+          <p className="text-base font-semibold">Tin nhắn gửi theo giờ</p>
           <p className="mt-0.5 text-xs text-muted-foreground">Các lượt gửi thành công trong hôm nay</p>
         </div>
         <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent">
@@ -185,10 +185,10 @@ function HourlyMessagesChart({ data }: { data?: Dashboard }) {
 
       <div className="mt-3 flex items-end justify-between">
         <div>
-          <span className="font-display text-2xl leading-none">{sent}</span>
+          <span className="font-semibold text-2xl leading-none">{sent}</span>
           <span className="ml-2 text-xs text-muted-foreground">đã gửi</span>
         </div>
-        <span className="text-[10px] uppercase tracking-wider text-muted-foreground">
+        <span className="text-xs text-muted-foreground">
           Cao nhất {maximum === 1 && sent === 0 ? 0 : maximum}/giờ
         </span>
       </div>
@@ -213,14 +213,14 @@ function HourlyMessagesChart({ data }: { data?: Dashboard }) {
               style={{ height: count ? `${Math.max(8, (count / maximum) * 100)}%` : "3px" }}
             />
             {count > 0 && (
-              <span className="pointer-events-none absolute -top-5 left-1/2 hidden -translate-x-1/2 rounded bg-inverse px-1.5 py-0.5 text-[9px] text-inverse-fg group-hover:block">
+              <span className="pointer-events-none absolute -top-5 left-1/2 hidden -translate-x-1/2 rounded bg-inverse px-1.5 py-0.5 text-xs text-inverse-fg group-hover:block">
                 {count}
               </span>
             )}
           </div>
         ))}
       </div>
-      <div className="mt-1.5 grid grid-cols-5 text-[10px] text-muted-foreground">
+      <div className="mt-1.5 grid grid-cols-5 text-xs text-muted-foreground">
         <span>00h</span>
         <span className="text-center">06h</span>
         <span className="text-center">12h</span>
@@ -251,7 +251,7 @@ function FeatureBreakdown({ data }: { data?: Dashboard }) {
       {chips.map(({ key, label, value }) => (
         <span
           key={key}
-          className={`rounded-full px-2 py-0.5 text-[11px] ${
+          className={`rounded-full px-2 py-0.5 text-xs ${
             value ? "bg-muted text-foreground" : "bg-muted/50 text-muted-foreground"
           }`}
         >
@@ -262,7 +262,7 @@ function FeatureBreakdown({ data }: { data?: Dashboard }) {
   );
 }
 
-export function DashboardCharts({ data }: { data?: Dashboard }) {
+export function DashboardCharts({ data, showAi }: { data?: Dashboard; showAi: boolean }) {
   return (
     <>
       <section className="mt-3 grid gap-3 lg:grid-cols-[0.85fr_1.15fr]">
@@ -273,9 +273,11 @@ export function DashboardCharts({ data }: { data?: Dashboard }) {
         <TodayPlanCard data={data} />
         <WeeklyTrendChart data={data} />
       </section>
-      <section className="mt-3">
-        <AiStatsCard data={data} />
-      </section>
+      {showAi && (
+        <section className="mt-3">
+          <AiStatsCard data={data} />
+        </section>
+      )}
     </>
   );
 }

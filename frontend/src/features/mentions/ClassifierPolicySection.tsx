@@ -45,7 +45,7 @@ export function ClassifierPolicySection({ canUpdate }: { canUpdate: boolean }) {
         <div className="flex items-start gap-4">
           <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-accent-soft"><BrainCircuit className="h-5 w-5 text-accent" /></span>
           <div className="min-w-0 flex-1">
-            <h2 className="font-display text-2xl">Bộ phân loại AI</h2>
+            <h2 className="text-base font-semibold">Bộ phân loại AI</h2>
             <p className="mt-1 text-sm leading-relaxed text-muted-foreground">AI đọc tối đa 15 tin liên quan gần nhất và đọc lại trước mỗi lượt gửi. Chỉ NEED_RESPONSE từ 65% mới giữ vòng tag; ACKNOWLEDGEMENT, FYI và UNCERTAIN đều dừng. Nếu API lỗi, lượt gửi được hoãn để thử phân loại lại và không tag khi chưa có kết luận.</p>
           </div>
           <Toggle checked={aiEnabled} onChange={setAiEnabled} disabled={!canUpdate || query.isLoading} label="Bật bộ phân loại AI" />
@@ -63,10 +63,10 @@ export function ClassifierPolicySection({ canUpdate }: { canUpdate: boolean }) {
       </section>
 
       <section>
-        <h2 className="font-display text-2xl">Câu bỏ qua nhanh</h2>
+        <h2 className="text-base font-semibold">Câu bỏ qua nhanh</h2>
         <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Mỗi dòng một câu. Sau khi bỏ phần tag tên, nếu nội dung khớp chính xác thì hệ thống skip bằng rule, không gọi AI.</p>
         <textarea
-          className="mt-5 min-h-72 w-full resize-y rounded-2xl border border-border bg-muted/30 p-4 text-sm leading-7 outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/15 disabled:opacity-60"
+          className="mt-5 min-h-72 w-full resize-y rounded-xl border border-border bg-muted/30 p-4 text-sm leading-7 outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/15 disabled:opacity-60"
           value={phrases}
           onChange={(event) => setPhrases(event.target.value)}
           disabled={!canUpdate || query.isLoading}

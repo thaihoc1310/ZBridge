@@ -50,9 +50,8 @@ export function UsersPage() {
 
   const roleOptions = roles.data ?? [];
 
-  return <div className="mx-auto max-w-[1400px]">
+  return <div>
     <PageHeader
-      eyebrow="Access control"
       title="Người"
       highlight="dùng"
       description="Quản lý tài khoản đăng nhập và phân quyền theo từng chức năng của hệ thống."
@@ -69,7 +68,7 @@ export function UsersPage() {
       <div className="app-scrollbar overflow-x-auto">
         <table className="w-full min-w-[860px] table-fixed border-collapse text-left">
           <thead>
-            <tr className="border-b border-border bg-muted/50 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+            <tr className="border-b border-border bg-muted/50 font-sans text-xs text-muted-foreground">
               <th className="w-[30%] px-6 py-4 font-medium">Người dùng</th>
               <th className="w-[22%] px-5 py-4 font-medium">Vai trò</th>
               <th className="w-[16%] px-5 py-4 font-medium">Trạng thái</th>
@@ -85,9 +84,9 @@ export function UsersPage() {
               return <tr key={user.id} className="border-b border-border transition-colors last:border-0 hover:bg-accent-soft/50">
                 <td className="px-6 py-4">
                   <div className="flex min-w-0 items-center gap-3">
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-accent-soft to-accent/20 text-xs font-bold text-accent">{initials(user.full_name || user.email)}</span>
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-xs font-semibold text-accent">{initials(user.full_name || user.email)}</span>
                     <span className="min-w-0">
-                      <span className="block truncate font-semibold">{user.full_name || "—"}{isSelf && <span className="ml-2 rounded-full bg-accent-soft px-2 py-0.5 text-[10px] font-semibold text-accent">Bạn</span>}</span>
+                      <span className="block truncate font-semibold">{user.full_name || "—"}{isSelf && <span className="ml-2 rounded-full bg-accent-soft px-2 py-0.5 text-xs font-semibold text-accent">Bạn</span>}</span>
                       <span className="block truncate text-xs text-muted-foreground">{user.email}</span>
                     </span>
                   </div>
@@ -131,7 +130,7 @@ export function UsersPage() {
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <h3 className="flex items-center gap-2 truncate font-semibold">{role.name}{role.is_system && <Lock className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />}</h3>
-              <p className="mt-1 truncate font-mono text-[10px] text-muted-foreground">{role.code}</p>
+              <p className="mt-1 truncate font-mono text-xs text-muted-foreground">{role.code}</p>
             </div>
             {can(PERMISSIONS.roleManage) && !role.is_system && <div className="flex shrink-0 items-center gap-1">
               <button type="button" title="Sửa vai trò" aria-label={`Sửa vai trò ${role.name}`} className="rounded-lg p-1.5 text-muted-foreground transition hover:bg-card hover:text-accent" onClick={() => { setActionError(null); setRoleModal({ role }); }}><Pencil className="h-3.5 w-3.5" /></button>
