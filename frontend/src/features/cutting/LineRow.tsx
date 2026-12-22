@@ -89,7 +89,8 @@ export function LineRow({ line, orderStatus, canWork, canWrite, blocked, pending
   return (
     <li
       className={cn(
-        "relative grid gap-x-5 gap-y-3 rounded-xl border bg-card py-4 pl-6 pr-4 transition sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center",
+        // While its menu is open: undim (the menu would be see-through) and lift the row over the rows after it.
+        "relative grid gap-x-5 gap-y-3 rounded-xl has-[[role=menu]]:z-20 has-[[role=menu]]:opacity-100 border bg-card py-4 pl-6 pr-4 transition sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center",
         match ? "border-accent/60 bg-accent-soft/40" : "border-border",
         dim && "opacity-60",
         line.mine && line.status === "CLAIMED" && "border-accent ring-2 ring-accent/30",
@@ -121,7 +122,7 @@ export function LineRow({ line, orderStatus, canWork, canWrite, blocked, pending
             </button>
           </>
         )}
-        {canUndo && line.completed_by?.id === me && orderStatus !== "RECALLED" && canWork && (
+        {canUndo && line.mine && line.completed_by?.id === me && orderStatus !== "RECALLED" && canWork && (
           <Button variant="ghost" className="min-h-12" disabled={lock} onClick={() => handlers.reopen(line)}><Undo2 className="h-4 w-4" />Hoàn tác</Button>
         )}
         {orderStatus === "RECALLED" && line.status === "CLAIMED" && <span className="inline-flex items-center gap-1.5 text-sm font-medium text-danger-fg"><Lock className="h-4 w-4" />Đã dừng</span>}

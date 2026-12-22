@@ -940,6 +940,21 @@ async def test_engineer_assigns_marks_done_and_reopens(world) -> None:
     types = [e["type"] for e in (await w.eng.get(f"{base}/events")).json()]
     assert types[:4] == ["marked_open", "order_reopened", "marked_open", "order_completed"]
 
+    # The holder is told the line is back; the edit made before it was done is no longer news.
+    notices = (await w.c1.get("/api/cutting/change-notices")).json()
+    assert [e["type"] for e in notices[0]["events"]] == ["marked_open"]
+    until = notices[0]["events"][-1]["created_at"]
+    await w.c1.post(f"{base}/acknowledge-changes", json={"until": until})
+    assert (await w.c1.get("/api/cutting/change-notices")).json() == []
+
+    # A done line whose holder's account is gone goes back to OPEN, not to a CLAIMED nobody holds.
+    async with w.factory() as db:
+        held = await db.get(CuttingLine, uuid.UUID(c))
+        held.claimed_by_user_id = None
+        await db.commit()
+    orphan = (await w.eng.post(f"{base}/lines/{c}/mark-open")).json()["lines"][2]
+    assert (orphan["status"], orphan["claimed_by"]) == ("OPEN", None)
+
     latest = (await w.eng.get(base)).json()
     await w.eng.post(f"{base}/recall", json={"expected_version": latest["version"]})
     for verb in ("mark-done", "mark-open"):

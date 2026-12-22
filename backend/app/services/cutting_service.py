@@ -362,7 +362,14 @@ async def delete_material(db: AsyncSession, material_id: uuid.UUID) -> None:
         material.is_active = False
     else:
         await db.delete(material)
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError:  # an order started using it meanwhile: hide it instead
+        await db.rollback()
+        material = await db.get(CuttingMaterial, material_id)
+        if material is not None:
+            material.is_active = False
+            await db.commit()
 
 
 async def list_customer_options(db: AsyncSession) -> list[CustomerOption]:
@@ -895,9 +902,13 @@ def _done(line: CuttingLine, user: User) -> None:
 
 
 def _undone(line: CuttingLine) -> None:
+    # Back to whoever held it. A line closed straight from OPEN, or whose holder's account is
+    # gone (user SET NULL), goes back to OPEN: a CLAIMED line nobody can finish would be stuck.
+    if line.claimed_by_user_id is None:
+        _clear(line)
+        return
     line.completed_at = line.completed_by_user_id = line.completed_by_name = None
-    # Back to whoever held it; a line an engineer closed straight from OPEN goes back to OPEN.
-    line.status = CLAIMED if line.claimed_by_name else OPEN
+    line.status = CLAIMED
 
 
 async def claim_lines(
@@ -1109,7 +1120,13 @@ async def mark_open(
     if line.status == DONE:
         _undone(line)
         order.version += 1
-        _event(db, order, user, "marked_open", {"holder": line.claimed_by_name}, line_no=line.no)
+        at = _now()
+        if line.status == CLAIMED:
+            # The holder gets this back as a notice; edits made while the line was done are moot.
+            line.changes_seen_at = at - timedelta(microseconds=1)
+        _event(
+            db, order, user, "marked_open", {"holder": line.claimed_by_name}, line_no=line.no, at=at
+        )
         _reopen_order(db, order, user)
     return await _finish(db, order.id)
 
@@ -1164,7 +1181,7 @@ def _event_out(row: CuttingEvent) -> EventResponse:
 
 async def list_change_notices(db: AsyncSession, user: User) -> list[ChangeNotice]:
     """Edits by someone else to open orders where the user holds a line, since they last looked,
-    and lines someone else assigned to the user."""
+    and lines someone else assigned to the user or handed back to them as not done."""
     seen = func.coalesce(CuttingLine.changes_seen_at, CuttingLine.claimed_at)
     revised = and_(CuttingEvent.type == "revised", CuttingEvent.created_at > seen)
     assigned = and_(
@@ -1176,6 +1193,11 @@ async def list_change_notices(db: AsyncSession, user: User) -> list[ChangeNotice
             CuttingEvent.created_at > CuttingLine.changes_seen_at,
         ),
     )
+    reopened = and_(
+        CuttingEvent.type == "marked_open",
+        CuttingEvent.line_no == CuttingLine.no,
+        CuttingEvent.created_at > seen,
+    )
     rows = (
         await db.execute(
             select(CuttingOrder.id, CuttingOrder.number, CuttingOrder.customer_name, CuttingEvent)
@@ -1185,7 +1207,7 @@ async def list_change_notices(db: AsyncSession, user: User) -> list[ChangeNotice
                 CuttingOrder.status == CuttingOrderStatus.OPEN,
                 CuttingLine.claimed_by_user_id == user.id,
                 CuttingLine.status == CLAIMED,
-                or_(revised, assigned),
+                or_(revised, assigned, reopened),
                 CuttingEvent.actor_user_id.is_distinct_from(user.id),
             )
             .order_by(CuttingEvent.created_at, CuttingEvent.id)
