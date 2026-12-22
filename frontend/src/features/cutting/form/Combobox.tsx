@@ -1,5 +1,5 @@
 import { Check, ChevronsUpDown, Plus } from "lucide-react";
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { cn } from "../../../lib/cn";
 import { errorText } from "../api";
 import { searchKey } from "../materials";
@@ -16,6 +16,8 @@ export function Combobox({ options, value, onChange, placeholder, onCreate, inva
   const [text, setText] = useState("");
   const [active, setActive] = useState(0);
   const [failure, setFailure] = useState("");
+  // Where the list fits: below unless the input sits low on the screen with more room above.
+  const [place, setPlace] = useState({ up: false, max: 256 });
   const root = useRef<HTMLDivElement>(null);
   const listId = useId();
   // `current`: the selected value when it is not offered (e.g. a deleted material or a walk-in customer).
@@ -24,6 +26,15 @@ export function Combobox({ options, value, onChange, placeholder, onCreate, inva
   const shown = useMemo(() => options.filter((option) => searchKey(option.label).includes(query)), [options, query]);
   const canCreate = Boolean(onCreate && text.trim() && !options.some((option) => searchKey(option.label) === query));
   const rows = shown.length + (canCreate ? 1 : 0);
+
+  useLayoutEffect(() => {
+    const box = root.current?.getBoundingClientRect();
+    if (!open || !box) return;
+    const below = window.innerHeight - box.bottom - 16;
+    const above = box.top - 16;
+    const up = below < 256 && above > below;
+    setPlace({ up, max: Math.max(160, Math.min(256, up ? above : below)) });
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -60,7 +71,7 @@ export function Combobox({ options, value, onChange, placeholder, onCreate, inva
         <ChevronsUpDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
       </div>
       {open && (
-        <ul id={listId} role="listbox" className="app-scrollbar absolute z-30 mt-1.5 max-h-64 w-full min-w-48 overflow-auto rounded-xl border border-border bg-popover p-1 shadow-lg">
+        <ul id={listId} role="listbox" style={{ maxHeight: place.max }} className={cn("app-scrollbar absolute z-40 w-full min-w-48 overflow-auto rounded-xl border border-border bg-popover p-1 shadow-lg", place.up ? "bottom-full mb-1.5" : "mt-1.5")}>
           {shown.map((option, index) => (
             <li key={option.value} role="option" aria-selected={option.value === value}
               onMouseDown={(event) => { event.preventDefault(); pick(index); }} onMouseEnter={() => setActive(index)}
