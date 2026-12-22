@@ -25,3 +25,23 @@ export function dueBadge(order: { due_on: string | null; status: string; complet
   if (left === 1) return { label: "Hạn ngày mai", tone: "warning" };
   return { label: `Hạn ${formatDay(order.due_on)}`, tone: "normal" };
 }
+
+/** A day typed by hand, "22/12/2026" (also 2/1/2027, "." or "-") → "YYYY-MM-DD"; null if it is not a real day. */
+export function parseDay(text: string): string | null {
+  const match = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(text.trim());
+  if (!match) return null;
+  const [day, month, year] = match.slice(1).map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCMonth() === month - 1 && date.getUTCDate() === day ? date.toISOString().slice(0, 10) : null;
+}
+
+/** "YYYY-MM" moved by `by` months. */
+export const shiftMonth = (month: string, by: number) =>
+  new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 1 + by, 1)).toISOString().slice(0, 7);
+
+/** The 42 days (six weeks, Monday first) a calendar shows for "YYYY-MM". */
+export function monthGrid(month: string): string[] {
+  const first = Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 1, 1);
+  const lead = (new Date(first).getUTCDay() + 6) % 7;
+  return Array.from({ length: 42 }, (_, index) => new Date(first + (index - lead) * 86_400_000).toISOString().slice(0, 10));
+}

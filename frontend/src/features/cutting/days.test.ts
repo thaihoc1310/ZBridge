@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { daysBetween, dueBadge, formatDay, vnDate } from "./days.ts";
+import { daysBetween, dueBadge, formatDay, monthGrid, parseDay, shiftMonth, vnDate } from "./days.ts";
 
 // 2026-12-21 23:30 in Vietnam is still the 21st there, already the 21st in UTC too; 00:30 VN is the 22nd.
 const lateEvening = Date.parse("2026-12-21T16:30:00Z");
@@ -30,4 +30,25 @@ test("dueBadge counts Vietnam days", () => {
   const done = (completed_at: string) => dueBadge({ due_on: "2026-12-21", status: "DONE", completed_at }, pastMidnight);
   assert.equal(done("2026-12-21T16:59:00Z").label, "Đúng hạn"); // 23:59 VN on the due day
   assert.equal(done("2026-12-21T17:01:00Z").label, "Trễ 1 ngày"); // 00:01 VN the next day
+});
+
+test("parseDay accepts typed Vietnamese dates and rejects impossible ones", () => {
+  assert.equal(parseDay("22/12/2026"), "2026-12-22");
+  assert.equal(parseDay(" 2/1/2027 "), "2027-01-02");
+  assert.equal(parseDay("29.02.2028"), "2028-02-29");
+  assert.equal(parseDay("29/02/2027"), null);
+  assert.equal(parseDay("31/04/2026"), null);
+  assert.equal(parseDay("12/2026"), null);
+  assert.equal(parseDay(""), null);
+});
+
+test("monthGrid starts on Monday and shiftMonth crosses years", () => {
+  const grid = monthGrid("2026-12"); // 1 Dec 2026 is a Tuesday
+  assert.equal(grid.length, 42);
+  assert.equal(grid[0], "2026-11-30");
+  assert.equal(grid[1], "2026-12-01");
+  assert.equal(grid[41], "2027-01-10");
+  assert.equal(monthGrid("2027-03")[0], "2027-03-01"); // a month starting on Monday has no lead days
+  assert.equal(shiftMonth("2026-12", 1), "2027-01");
+  assert.equal(shiftMonth("2027-01", -1), "2026-12");
 });

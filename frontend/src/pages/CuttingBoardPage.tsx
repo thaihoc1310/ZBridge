@@ -8,6 +8,7 @@ import { PERMISSIONS } from "../lib/permissions";
 import { usePermissions, useSession } from "../lib/session";
 import { isOffline, useMaterials, useOrders, useStopRequests } from "../features/cutting/api";
 import { EmptyState, linkButton, MaterialDot, NowProvider } from "../features/cutting/components";
+import { DateField } from "../features/cutting/DateField";
 import { formatClock, formatDay, formatMm, vnDate } from "../features/cutting/format";
 import { MaterialsModal } from "../features/cutting/MaterialsModal";
 import { OrderCard } from "../features/cutting/OrderCard";
@@ -252,8 +253,8 @@ function Board() {
                   ))}
                 </div>
                 <div className="mt-4 grid grid-cols-2 gap-3">
-                  <label className="min-w-0 text-sm font-medium">Từ ngày<input type="date" value={from_} max={to_ || undefined} onChange={(event) => patch({ ordered_from: DAY.test(event.target.value) ? event.target.value : null })} className="field mt-1.5 [color-scheme:inherit]" /></label>
-                  <label className="min-w-0 text-sm font-medium">Đến ngày<input type="date" value={to_} min={from_ || undefined} onChange={(event) => patch({ ordered_to: DAY.test(event.target.value) ? event.target.value : null })} className="field mt-1.5 [color-scheme:inherit]" /></label>
+                  <div className="min-w-0"><label htmlFor="ordered-from" className="text-sm font-medium">Từ ngày</label><DateField id="ordered-from" className="mt-1.5" value={from_} max={to_ || undefined} clearable onChange={(day) => patch({ ordered_from: day || null })} /></div>
+                  <div className="min-w-0"><label htmlFor="ordered-to" className="text-sm font-medium">Đến ngày</label><DateField id="ordered-to" className="mt-1.5" align="right" value={to_} min={from_ || undefined} clearable onChange={(day) => patch({ ordered_to: day || null })} /></div>
                 </div>
               </Popover>
             </div>

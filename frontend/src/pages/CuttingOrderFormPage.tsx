@@ -12,6 +12,7 @@ import { errorText, useCustomerOptions, useMaterials, useOrder } from "../featur
 import { combineDrawings, type Drawing, type Suggestion } from "../features/cutting/cad/dxfText";
 import { suggestFromFile } from "../features/cutting/cad/parse";
 import { EmptyState, PRIORITIES } from "../features/cutting/components";
+import { DateField } from "../features/cutting/DateField";
 import { formatDay, vnDate } from "../features/cutting/days";
 import { blankLine, fromServer, hasIssues, isBlank, toInput, validateLines, type DraftLine } from "../features/cutting/form/draft";
 import { Combobox } from "../features/cutting/form/Combobox";
@@ -209,12 +210,12 @@ function Form({ order, source, onReload }: { order?: CuttingOrder; source?: Cutt
               </div>
               <div>
                 <label className="mb-1.5 block text-sm font-medium" htmlFor="ordered-on">Ngày đặt hàng</label>
-                <input id="ordered-on" type="date" required className="field min-h-12" value={orderedOn} onChange={(event) => setOrderedOn(event.target.value)} />
+                <DateField id="ordered-on" value={orderedOn} onChange={setOrderedOn} invalid={showErrors && !orderedOn} />
                 {showErrors && !orderedOn && <p className="mt-1 text-xs font-medium text-danger-fg">Chọn ngày đặt hàng</p>}
               </div>
               <div>
                 <label className="mb-1.5 block text-sm font-medium" htmlFor="due-date">Hạn <span className="font-normal text-muted-foreground">(không bắt buộc)</span></label>
-                <input id="due-date" type="date" className="field min-h-12" value={due} onChange={(event) => setDue(event.target.value)} />
+                <DateField id="due-date" value={due} onChange={setDue} clearable />
                 <div className="mt-2 flex flex-wrap gap-2">
                   {([["Hôm nay", 0], ["Ngày mai", 1]] as const).map(([label, days]) => (
                     <button key={label} type="button" onClick={() => setDue(vnDate(days))} className="min-h-10 rounded-full border border-border px-3.5 text-sm font-semibold hover:border-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">{label}</button>
