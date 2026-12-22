@@ -27,7 +27,7 @@ import type { CuttingFile, CuttingOrder, OrderCreate, OrderRevise, Priority } fr
 function Section({ title, children, note }: { title: string; children: React.ReactNode; note?: string }) {
   return (
     <section className="card p-5">
-      <h2 className="text-lg font-semibold">{title}</h2>
+      <h2 className="text-base font-semibold">{title}</h2>
       {note && <p className="mt-1 text-sm text-muted-foreground">{note}</p>}
       <div className="mt-4">{children}</div>
     </section>
@@ -256,7 +256,7 @@ function Form({ order, source, onReload }: { order?: CuttingOrder; source?: Cutt
         </div>
 
         <aside className="card hidden p-5 min-[1100px]:sticky min-[1100px]:top-24 min-[1100px]:block">
-          <h2 className="text-lg font-semibold">Tóm tắt</h2>
+          <h2 className="text-base font-semibold">Tóm tắt</h2>
           <dl className="mt-3 space-y-2.5 text-sm">
             {[["Khách", customerName ? (walkInName ? `${customerName} (khách lẻ)` : customerName) : "Chưa chọn"], ["Ngày đặt", orderedOn ? formatDay(orderedOn, true) : "—"], ["Hạn", due ? formatDay(due, true) : "—"], ["Ưu tiên", PRIORITIES[priority].label], ["Số tệp", String(fileIds.length)], ["Số việc", String(effective.length)], ["Tổng số lượng", String(totalQty)]].map(([term, value]) => (
               <div key={term} className="flex justify-between gap-4"><dt className="text-muted-foreground">{term}</dt><dd className={cn("min-w-0 break-words text-right font-semibold tabular-nums", term === "Khách" && !customerName && "text-muted-foreground")}>{value}</dd></div>

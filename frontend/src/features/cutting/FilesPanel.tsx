@@ -83,7 +83,7 @@ export function FilesPanel({ code, files }: { code: string; files: CuttingFile[]
   return (
     <section className="card p-4 sm:p-5">
       <div className="mb-3 flex items-baseline gap-3">
-        <h3 className="shrink-0 text-lg font-semibold">Bản vẽ{files.length > 1 && <span className="ml-1.5 text-sm font-medium text-muted-foreground">({files.length} tệp)</span>}</h3>
+        <h3 className="shrink-0 text-base font-semibold">Bản vẽ{files.length > 1 && <span className="ml-1.5 text-sm font-medium text-muted-foreground">({files.length} tệp)</span>}</h3>
         {single && <p className="min-w-0 flex-1 truncate text-right text-sm text-muted-foreground" title={preview.name}><span className="font-semibold text-foreground">{preview.name}</span> · {formatBytes(preview.size_bytes)}</p>}
       </div>
       {files.length === 0 && <p className="rounded-xl border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">Phiếu này chưa có bản vẽ.</p>}

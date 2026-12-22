@@ -63,7 +63,7 @@ function DebtChart({ data }: { data?: Dashboard }) {
     <article className="card min-w-0 p-4">
       <div className="flex items-center justify-between gap-3">
         <div>
-          <p className="text-sm font-semibold">Tình trạng công nợ</p>
+          <p className="text-base font-semibold">Tình trạng công nợ</p>
           <p className="mt-0.5 text-xs text-muted-foreground">
             {total ? `${total} khách hàng` : "Phân bố trên toàn bộ khách hàng"}
           </p>
@@ -175,7 +175,7 @@ function HourlyMessagesChart({ data }: { data?: Dashboard }) {
     <article className="card min-w-0 p-4">
       <div className="flex items-center justify-between gap-3">
         <div>
-          <p className="text-sm font-semibold">Tin nhắn gửi theo giờ</p>
+          <p className="text-base font-semibold">Tin nhắn gửi theo giờ</p>
           <p className="mt-0.5 text-xs text-muted-foreground">Các lượt gửi thành công trong hôm nay</p>
         </div>
         <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent">

@@ -82,7 +82,7 @@ export function WeeklyTrendChart({ data }: { data?: Dashboard }) {
     <article className="card min-w-0 p-4">
       <div className="flex items-center justify-between gap-3">
         <div>
-          <p className="text-sm font-semibold">7 ngày gần nhất</p>
+          <p className="text-base font-semibold">7 ngày gần nhất</p>
           <p className="mt-0.5 text-xs text-muted-foreground">Đúng khoảng lưu nhật ký gửi</p>
         </div>
         <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent">

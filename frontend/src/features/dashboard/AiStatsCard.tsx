@@ -39,7 +39,7 @@ export function AiStatsCard({ data }: { data?: Dashboard }) {
     <article className="card flex min-w-0 flex-col p-4">
       <div className="flex items-center justify-between gap-3">
         <div>
-          <p className="text-sm font-semibold">AI phân loại hôm nay</p>
+          <p className="text-base font-semibold">AI phân loại hôm nay</p>
           <p className="mt-0.5 text-xs text-muted-foreground">
             {data && !data.ai_classifier_enabled
               ? "Đang tắt — tag gửi thẳng"

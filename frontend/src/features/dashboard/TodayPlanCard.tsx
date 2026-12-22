@@ -35,7 +35,7 @@ export function TodayPlanCard({ data }: { data?: Dashboard }) {
     <article className="card flex min-w-0 flex-col p-4">
       <div className="flex items-center justify-between gap-3">
         <div>
-          <p className="text-sm font-semibold">Hôm nay bot sẽ làm gì</p>
+          <p className="text-base font-semibold">Hôm nay bot sẽ làm gì</p>
           <p className="mt-0.5 text-xs text-muted-foreground">
             {total ? `${total} lượt nhắc công nợ trong hôm nay` : "Lịch nhắc công nợ và vòng tag"}
           </p>
