@@ -19,7 +19,7 @@ ENV_FILE="${ENV_FILE:-.env.prod}"
 DEST="${1:-${BACKUP_DIR:-./backups}}"
 RETENTION_DAYS="${RETENTION_DAYS:-14}"
 # Drawings are archived whole once a day, so they get their own, shorter retention.
-CUTTING_RETENTION_DAYS="${CUTTING_RETENTION_DAYS:-7}"
+CUTTING_RETENTION_DAYS="${CUTTING_RETENTION_DAYS:-15}"
 # The backups share the disk with Postgres, Redis and the Zalo outbox.
 DISK_ALERT_PERCENT="${DISK_ALERT_PERCENT:-85}"
 # Anything smaller means pg_dump failed rather than produced a small database.
