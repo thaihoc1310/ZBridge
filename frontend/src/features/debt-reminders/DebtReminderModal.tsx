@@ -105,10 +105,12 @@ function highlightedContent(text: string, mentions: MentionRange[]) {
     if (mention.start > position) {
       content.push(text.slice(position, mention.start));
     }
+    // Same glyph widths as the transparent textarea on top, or the caret drifts:
+    // no padding or bolder weight here; the ring paints the chip edge outside the flow.
     content.push(
       <span
         key={`${mention.user_id}-${mention.start}`}
-        className="rounded bg-accent-soft px-0.5 font-medium text-accent"
+        className="rounded-sm bg-accent-soft text-accent ring-2 ring-accent-soft"
       >
         {text.slice(mention.start, mention.start + mention.length)}
       </span>,
@@ -495,7 +497,7 @@ export function DebtReminderModal({
               <textarea
                 ref={textareaRef}
                 id="debt-reminder-message"
-                className="field app-scrollbar relative z-10 min-h-32 resize-y bg-transparent py-3 leading-relaxed text-transparent caret-foreground selection:bg-accent selection:text-white"
+                className="field app-scrollbar relative z-10 min-h-32 resize-y bg-transparent py-3 leading-relaxed text-transparent [scrollbar-gutter:stable] caret-foreground selection:bg-accent selection:text-white"
                 maxLength={5000}
                 value={text}
                 onChange={(event) => {
@@ -522,7 +524,7 @@ export function DebtReminderModal({
               <div
                 ref={highlightRef}
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-0 z-0 overflow-hidden whitespace-pre-wrap break-words rounded-xl border border-transparent px-4 py-3 text-sm leading-relaxed text-foreground"
+                className="app-scrollbar pointer-events-none absolute inset-0 z-0 overflow-hidden whitespace-pre-wrap break-words rounded-xl border border-transparent px-3.5 py-3 text-sm leading-relaxed text-foreground [scrollbar-gutter:stable]"
               >
                 {highlightedContent(text, mentions)}
                 {text.endsWith("\n") ? "\u00a0" : null}
