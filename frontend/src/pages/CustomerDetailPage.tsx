@@ -16,6 +16,7 @@ import { MentionAutomationModal } from "../features/mentions/MentionAutomationMo
 import { formatDate, initials } from "../lib/format";
 import { PERMISSIONS } from "../lib/permissions";
 import { usePermissions } from "../lib/session";
+import { AvatarImage } from "../components/ui/AvatarImage";
 
 export function CustomerDetailPage() {
   const { id = "" } = useParams();
@@ -50,7 +51,7 @@ export function CustomerDetailPage() {
 
   return <div>
     <Link to="/customers" className="mb-5 inline-flex items-center gap-2 text-sm font-medium text-muted-foreground transition hover:text-accent"><ArrowLeft className="h-4 w-4" />Danh sách khách hàng</Link>
-    <header className="mb-7 flex items-center gap-4"><span className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-accent-soft text-base font-semibold text-accent">{item.avatar_url ? <img src={item.avatar_url} alt="" className="h-full w-full object-cover" /> : initials(item.name)}</span><div className="min-w-0"><div className="mb-2 flex flex-wrap items-center gap-2.5"><StatusBadge status={item.is_available ? "available" : "unavailable"} /><span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground"><UsersRound className="h-4 w-4" />{item.member_count.toLocaleString("vi-VN")} thành viên</span></div><h1 className="text-2xl font-semibold">{item.name}</h1>{!item.is_available && <p className="mt-1.5 text-sm text-warning-fg">Bot hiện không còn ở trong nhóm Zalo này. Thông tin khách hàng vẫn được giữ nguyên.</p>}</div></header>
+    <header className="mb-7 flex items-center gap-4"><span className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-accent-soft text-base font-semibold text-accent"><AvatarImage src={item.avatar_url} fallback={initials(item.name)} /></span><div className="min-w-0"><div className="mb-2 flex flex-wrap items-center gap-2.5"><StatusBadge status={item.is_available ? "available" : "unavailable"} /><span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground"><UsersRound className="h-4 w-4" />{item.member_count.toLocaleString("vi-VN")} thành viên</span></div><h1 className="text-2xl font-semibold">{item.name}</h1>{!item.is_available && <p className="mt-1.5 text-sm text-warning-fg">Bot hiện không còn ở trong nhóm Zalo này. Thông tin khách hàng vẫn được giữ nguyên.</p>}</div></header>
 
     <div className="space-y-6">
       <section className="card p-6 sm:p-8">

@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { api, ApiError } from "../../api/client";
 import type { GroupMember, StaffMember } from "../../api/types";
 import { initials } from "../../lib/format";
+import { AvatarImage } from "../../components/ui/AvatarImage";
 
 /**
  * The people who get tagged, kept once for the whole company.
@@ -187,13 +188,7 @@ export function StaffRosterSection({ canEdit }: { canEdit: boolean }) {
 function StaffAvatar({ name, url }: { name: string; url: string | null }) {
   return (
     <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-emerald-100 text-xs font-semibold text-success-fg">
-      {url ? (
-        <img src={url} alt="" className="h-full w-full object-cover" />
-      ) : name ? (
-        initials(name)
-      ) : (
-        <UserRound className="h-4 w-4" />
-      )}
+      <AvatarImage src={url} fallback={name ? initials(name) : <UserRound className="h-4 w-4" />} />
     </span>
   );
 }
