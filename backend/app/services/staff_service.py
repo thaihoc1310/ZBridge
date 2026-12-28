@@ -112,6 +112,39 @@ async def save_staff(db: AsyncSession, data: StaffRosterUpdate) -> list[StaffMem
     return await list_staff(db)
 
 
+async def refresh_member_avatars(db: AsyncSession) -> int:
+    """Replace stored avatar links of staff and tag targets with fresh ones.
+
+    Zalo signs member avatar links (`key=…&time=…`) and they expire after about two
+    months, so a link saved when the person was picked turns into a broken image.
+    Group avatars are not signed. Returns how many rows changed.
+    """
+    groups = (
+        await db.scalars(
+            select(ZaloGroup.zalo_group_id).where(ZaloGroup.is_available.is_(True))
+        )
+    ).all()
+    if not groups:
+        return 0
+    fresh: dict[str, str] = {}
+    for members in (await zalo_gateway.get_group_members_batch(list(groups))).values():
+        for member in members:
+            if member.get("user_id") and member.get("avatar_url"):
+                fresh.setdefault(str(member["user_id"]), member["avatar_url"])
+    changed = 0
+    for model in (StaffMember, MentionTarget):
+        rows = (
+            await db.scalars(select(model).where(model.zalo_user_id.in_(fresh)))
+        ).all()
+        for row in rows:
+            if row.avatar_url != fresh[row.zalo_user_id]:
+                row.avatar_url = fresh[row.zalo_user_id]
+                changed += 1
+    await db.commit()
+    logger.info("MEMBER_AVATARS_REFRESHED people=%d rows_changed=%d", len(fresh), changed)
+    return changed
+
+
 async def list_staff_candidates(db: AsyncSession) -> list[GroupMemberResponse]:
     """Everyone who appears in any available customer group, de-duplicated.
 
