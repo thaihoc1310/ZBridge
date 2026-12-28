@@ -127,7 +127,7 @@ export function AppShell() {
           </Link>
 
           <nav
-            className="hidden items-center gap-1 md:flex"
+            className="hidden items-center gap-1 xl:flex"
             aria-label="Điều hướng chính"
           >
             {links.map(({ to, label, icon: Icon, end }) => (
@@ -137,7 +137,7 @@ export function AppShell() {
                 end={end}
                 className={({ isActive }) =>
                   cn(
-                    "flex h-10 items-center gap-2 rounded-lg px-3.5 duration-150 text-sm font-medium transition",
+                    "flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-3.5 duration-150 text-sm font-medium transition",
                     isActive
                       ? "bg-accent-soft text-accent"
                       : "text-muted-foreground hover:bg-muted hover:text-foreground",
@@ -152,7 +152,7 @@ export function AppShell() {
 
           <div className="ml-auto flex items-center gap-3">
             <ThemeToggle />
-            <div ref={accountRef} className="relative hidden md:block">
+            <div ref={accountRef} className="relative hidden xl:block">
               <button
                 type="button"
                 aria-expanded={accountOpen}
@@ -217,7 +217,7 @@ export function AppShell() {
 
             <button
               onClick={() => setOpen((value) => !value)}
-              className="rounded-lg border border-border bg-card p-2.5 text-foreground md:hidden"
+              className="rounded-lg border border-border bg-card p-2.5 text-foreground xl:hidden"
               aria-label={open ? "Đóng menu" : "Mở menu"}
             >
               {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
@@ -226,7 +226,7 @@ export function AppShell() {
         </div>
 
         {open && (
-          <div className="border-t border-border bg-card p-3 md:hidden">
+          <div className="border-t border-border bg-card p-3 xl:hidden">
             <div className="mb-2 rounded-lg bg-muted px-3 py-2.5">
               <p className="truncate text-sm font-semibold">{displayName}</p>
               <p className="truncate text-xs text-muted-foreground">
