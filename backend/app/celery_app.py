@@ -69,9 +69,13 @@ celery_app.conf.update(
         },
         "purge-expired-delivery-logs": {
             "task": "zbridge.maintenance.purge_expired_delivery_logs",
-            # Keep exactly seven rolling days: every 02:00 removes anything
-            # older than the same time seven days earlier.
+            # Every 02:00 removes anything older than the retention window.
             "schedule": crontab(minute=0, hour=2),
+        },
+        "refresh-member-avatars": {
+            "task": "zbridge.maintenance.refresh_member_avatars",
+            # Signed Zalo avatar links expire after ~2 months; daily is plenty.
+            "schedule": crontab(minute=0, hour=3),
         },
         "purge-expired-mention-context": {
             "task": "zbridge.maintenance.purge_expired_mention_context",

@@ -5,6 +5,7 @@ import { api, ApiError } from "../../api/client";
 import type { DebtPaymentSettings, GroupMember } from "../../api/types";
 import { Button } from "../../components/ui/Button";
 import { initials } from "../../lib/format";
+import { AvatarImage } from "../../components/ui/AvatarImage";
 
 export function DebtPaymentConfirmationSection() {
   const queryClient = useQueryClient();
@@ -266,15 +267,7 @@ function SelectedMembers({
 function Avatar({ member }: { member: GroupMember }) {
   return (
     <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-accent-soft text-xs font-semibold text-accent">
-      {member.avatar_url ? (
-        <img
-          src={member.avatar_url}
-          alt=""
-          className="h-full w-full object-cover"
-        />
-      ) : (
-        initials(member.display_name)
-      )}
+      <AvatarImage src={member.avatar_url} fallback={initials(member.display_name)} />
     </span>
   );
 }

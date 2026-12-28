@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { GroupMember, MentionTarget, MentionTimeWindow } from "../../api/types";
 import { initials } from "../../lib/format";
+import { AvatarImage } from "../../components/ui/AvatarImage";
 
 type DelayUnit = "minutes" | "hours" | "days";
 
@@ -239,13 +240,7 @@ function Avatar({ member, small = false }: { member: GroupMember; small?: boolea
     <span
       className={`flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-accent-soft font-semibold text-accent ${small ? "h-5 w-5 text-[8px]" : "h-9 w-9 text-xs"}`}
     >
-      {member.avatar_url ? (
-        <img src={member.avatar_url} alt="" className="h-full w-full object-cover" />
-      ) : member.display_name ? (
-        initials(member.display_name)
-      ) : (
-        <UserRound className="h-4 w-4" />
-      )}
+      <AvatarImage src={member.avatar_url} fallback={member.display_name ? initials(member.display_name) : <UserRound className="h-4 w-4" />} />
     </span>
   );
 }

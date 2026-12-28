@@ -22,6 +22,7 @@ import { Modal } from "../../components/ui/Modal";
 import { formatDate, initials } from "../../lib/format";
 import { PERMISSIONS } from "../../lib/permissions";
 import { usePermissions } from "../../lib/session";
+import { AvatarImage } from "../../components/ui/AvatarImage";
 
 type Props = {
   customerId: string;
@@ -124,17 +125,7 @@ function highlightedContent(text: string, mentions: MentionRange[]) {
 function MemberAvatar({ member }: { member: GroupMember }) {
   return (
     <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-accent-soft text-xs font-semibold text-accent">
-      {member.avatar_url ? (
-        <img
-          src={member.avatar_url}
-          alt=""
-          className="h-full w-full object-cover"
-        />
-      ) : member.display_name ? (
-        initials(member.display_name)
-      ) : (
-        <UserRound className="h-4 w-4" />
-      )}
+      <AvatarImage src={member.avatar_url} fallback={member.display_name ? initials(member.display_name) : <UserRound className="h-4 w-4" />} />
     </span>
   );
 }

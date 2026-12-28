@@ -7,6 +7,7 @@ import type { DebtPaymentHistory, DebtPaymentHistoryItem, PaymentHistoryGroup } 
 import { formatDate, initials } from "../../lib/format";
 import { PERMISSIONS } from "../../lib/permissions";
 import { usePermissions } from "../../lib/session";
+import { AvatarImage } from "../../components/ui/AvatarImage";
 
 const groups: Array<[PaymentHistoryGroup | "all", string]> = [
   ["sent", "Đã báo"],
@@ -140,11 +141,7 @@ function Row({ item }: { item: DebtPaymentHistoryItem }) {
   return (
     <>
       <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-accent-soft text-xs font-semibold text-accent">
-        {item.customer_avatar_url ? (
-          <img src={item.customer_avatar_url} alt="" className="h-full w-full object-cover" />
-        ) : (
-          initials(item.customer_name)
-        )}
+        <AvatarImage src={item.customer_avatar_url} fallback={initials(item.customer_name)} />
       </span>
       <span className="min-w-0 flex-1">
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">

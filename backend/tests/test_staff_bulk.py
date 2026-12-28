@@ -579,3 +579,29 @@ async def test_roster_counts_only_where_tagging_is_actually_on(monkeypatch) -> N
             )
         ) == 1, "hàng target vẫn còn, chỉ là không được tính"
     await engine.dispose()
+
+
+async def test_expired_avatar_links_are_replaced_with_fresh_ones(monkeypatch) -> None:
+    engine, sessions = await _database()
+    async with sessions() as db:
+        await staff_service.save_staff(
+            db,
+            StaffRosterUpdate(
+                members=[
+                    StaffMemberInput(
+                        user_id="u-cu", display_name="Người cũ", avatar_url="https://a/old"
+                    ),
+                    StaffMemberInput(user_id="u-vang", display_name="Không còn ở nhóm nào"),
+                ]
+            ),
+        )
+        members = {"g-hoaphat": [{"user_id": "u-cu", "avatar_url": "https://a/new"}]}
+        _stub_gateway(monkeypatch, members)
+        # The roster row plus the tag target in Hoà Phát.
+        assert await staff_service.refresh_member_avatars(db) == 2
+        assert await staff_service.refresh_member_avatars(db) == 0
+        staff = {m.user_id: m.avatar_url for m in await staff_service.list_staff(db)}
+        assert staff == {"u-cu": "https://a/new", "u-vang": None}
+        targets = (await db.scalars(select(MentionTarget.avatar_url))).all()
+        assert set(targets) == {"https://a/new"}
+    await engine.dispose()
