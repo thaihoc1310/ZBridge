@@ -57,8 +57,8 @@ export function FileOverlay({ code, file, onClose }: { code?: string; file: Cutt
       <div className="flex min-h-14 items-center gap-3 border-b border-white/10 px-4 text-white">
         {code && <span className="font-mono text-sm text-white/70">{code}</span>}
         <span className="min-w-0 flex-1 truncate font-semibold">{file.name}</span>
-        <a href={downloadUrl(file.id)} className="inline-flex h-11 items-center gap-2 rounded-xl px-3 text-sm font-semibold hover:bg-white/10"><Download className="h-4 w-4" />Tải xuống</a>
-        <button ref={closeBtn} type="button" onClick={onClose} className="inline-flex h-11 items-center gap-2 rounded-xl border border-white/15 px-3 text-sm font-semibold hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"><Minimize2 className="h-4 w-4" />Thu nhỏ</button>
+        <a href={downloadUrl(file.id)} className="inline-flex h-11 items-center gap-2 rounded-xl px-3 text-sm font-semibold hover:bg-white/10" aria-label="Tải về"><Download className="h-4 w-4" /><span className="hidden sm:inline">Tải về</span></a>
+        <button ref={closeBtn} type="button" onClick={onClose} className="inline-flex h-11 items-center gap-2 rounded-xl border border-white/15 px-3 text-sm font-semibold hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" aria-label="Thu nhỏ"><Minimize2 className="h-4 w-4" /><span className="hidden sm:inline">Thu nhỏ</span></button>
       </div>
       <div className="min-h-0 flex-1">
         {isCad(file)
@@ -104,7 +104,7 @@ export function FilesPanel({ code, files }: { code: string; files: CuttingFile[]
                     <Eye className="h-4 w-4" />{isCad(file) && file.size_bytes > AUTO_PREVIEW_MAX && preview?.id !== file.id ? "Xem bản vẽ" : "Xem"}
                   </Button>
                 )}
-                <a href={downloadUrl(file.id)} className={linkButton.ghost}><Download className="h-4 w-4" />Tải xuống</a>
+                <a href={downloadUrl(file.id)} className={linkButton.ghost}><Download className="h-4 w-4" />Tải về</a>
               </li>
             );
           })}
