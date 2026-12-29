@@ -2,19 +2,35 @@ import uuid
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 
-from fastapi import Cookie, Depends, Header
+from fastapi import Cookie, Depends, Header, Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.core.config import settings
 from app.core.errors import AppError
-from app.core.security import decode_token
+from app.core.security import create_access_token, decode_token
 from app.db.database import get_db
 from app.models import Role, User
 
 #: `iat` is truncated to whole seconds, so a token minted in the same second as
 #: a password change must still be accepted.
 PASSWORD_CHANGE_LEEWAY = timedelta(seconds=1)
+#: A session cookie older than this is re-issued on use, so a session only ends
+#: after JWT_EXPIRE_MINUTES without any request (a cutter's screen polls all day).
+SESSION_RENEW_AFTER = timedelta(days=1)
+
+
+def set_session_cookie(response: Response, user: User) -> None:
+    response.set_cookie(
+        "access_token",
+        create_access_token(str(user.id)),
+        max_age=settings.jwt_expire_minutes * 60,
+        httponly=True,
+        secure=settings.cookie_secure,
+        samesite="lax",
+        path="/",
+    )
 
 
 def _as_utc(value: datetime) -> datetime:
@@ -22,6 +38,7 @@ def _as_utc(value: datetime) -> datetime:
 
 
 async def get_current_user(
+    response: Response,
     db: AsyncSession = Depends(get_db),
     access_token: str | None = Cookie(default=None),
     authorization: str | None = Header(default=None),
@@ -47,6 +64,8 @@ async def get_current_user(
         raise AppError("ACCOUNT_DISABLED", "Tài khoản đã bị vô hiệu hóa.", 403)
     if payload.issued_at + PASSWORD_CHANGE_LEEWAY < _as_utc(user.password_changed_at):
         raise AppError("PASSWORD_CHANGED", "Mật khẩu đã được thay đổi. Hãy đăng nhập lại.", 401)
+    if access_token and datetime.now(UTC) - payload.issued_at > SESSION_RENEW_AFTER:
+        set_session_cookie(response, user)
     return user
 
 
