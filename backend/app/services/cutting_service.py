@@ -1094,22 +1094,6 @@ async def assign_line(
     return await _finish(db, order.id)
 
 
-async def mark_done(
-    db: AsyncSession, user: User, order_id: uuid.UUID, line_id: uuid.UUID
-) -> CuttingOrder:
-    order = await _lock(db, order_id)
-    _require_open(order)
-    line = _line_of(order, line_id)
-    if line.status != DONE:
-        holder = line.claimed_by_name
-        _done(line, user)
-        order.version += 1
-        _event(db, order, user, "marked_done", {"holder": holder}, line_no=line.no)
-        if all(other.status == DONE for other in order.lines):
-            _complete_order(db, order, user)
-    return await _finish(db, order.id)
-
-
 async def mark_open(
     db: AsyncSession, user: User, order_id: uuid.UUID, line_id: uuid.UUID
 ) -> CuttingOrder:
@@ -1200,7 +1184,13 @@ async def list_change_notices(db: AsyncSession, user: User) -> list[ChangeNotice
     )
     rows = (
         await db.execute(
-            select(CuttingOrder.id, CuttingOrder.number, CuttingOrder.customer_name, CuttingEvent)
+            select(
+                CuttingOrder.id,
+                CuttingOrder.number,
+                CuttingOrder.customer_name,
+                CuttingEvent,
+                CuttingLine,
+            )
             .join(CuttingLine, CuttingLine.order_id == CuttingOrder.id)
             .join(CuttingEvent, CuttingEvent.order_id == CuttingOrder.id)
             .where(
@@ -1214,7 +1204,7 @@ async def list_change_notices(db: AsyncSession, user: User) -> list[ChangeNotice
         )
     ).all()
     notices: dict[uuid.UUID, ChangeNotice] = {}
-    for order_id, number, customer_name, event in rows:
+    for order_id, number, customer_name, event, line in rows:
         notice = notices.setdefault(
             order_id,
             ChangeNotice(
@@ -1224,6 +1214,16 @@ async def list_change_notices(db: AsyncSession, user: User) -> list[ChangeNotice
         # Holding two lines of one order joins each event twice.
         if all(seen_event.id != event.id for seen_event in notice.events):
             notice.events.append(_event_out(event))
+        if all(held.id != line.id for held in notice.lines):
+            notice.lines.append(
+                StopLine(
+                    id=line.id,
+                    no=line.no,
+                    material_name=line.material_name,
+                    thickness_mm=float(line.thickness_mm),
+                    quantity=line.quantity,
+                )
+            )
     return list(notices.values())
 
 

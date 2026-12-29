@@ -594,7 +594,10 @@ async def test_recall_stop_requests_and_acknowledge(world) -> None:
     ]
     assert len(ack) == 1
 
+    # Recalled orders are the engineer's list; a cutter only gets the stop banner.
     tab = await w.c1.get("/api/cutting/orders", params={"tab": "recalled"})
+    await error(tab, 403, "FORBIDDEN")
+    tab = await w.eng.get("/api/cutting/orders", params={"tab": "recalled"})
     assert tab.json()["total"] == 1
     await error(
         await w.c1.post(f"/api/cutting/orders/{(await make_order(w))['id']}/acknowledge-recall"),
@@ -781,6 +784,8 @@ async def test_holder_is_told_about_edits_until_acknowledged(world) -> None:
     notices = (await w.c1.get("/api/cutting/change-notices")).json()
     assert [n["code"] for n in notices] == [order["code"]]
     assert len(notices[0]["events"]) == 1  # two held lines, one edit
+    held = [(x["no"], x["thickness_mm"], x["quantity"]) for x in notices[0]["lines"]]
+    assert sorted(held) == [(1, 2.0, 7), (2, 3.0, 3)]
     assert notices[0]["events"][0]["data"]["lines_changed"] == [
         {"no": 1, "changes": {"quantity": [3, 7]}}
     ]
@@ -916,21 +921,18 @@ async def test_engineer_assigns_marks_done_and_reopens(world) -> None:
     assert [e["type"] for e in notices[0]["events"]] == ["revised"]
     assert (await w.c2.get("/api/cutting/change-notices")).json() == []
 
-    # Marking a held line done keeps its holder; the holder cannot undo the engineer's Xong.
-    done = (await w.eng.post(f"{base}/lines/{a}/mark-done")).json()["lines"][0]
-    assert done["status"] == "DONE" and done["claimed_by"]["name"] == "Cắt 01"
-    assert done["completed_by"]["name"] == "Lan"
-    await error(await w.c1.post(f"{base}/lines/{a}/reopen"), 409, "NOT_YOUR_LINE")
-    await error(await w.c1.post(f"{base}/lines/{b}/mark-done"), 403, "FORBIDDEN")
-    straight = (await w.eng.post(f"{base}/lines/{b}/mark-done")).json()["lines"][1]
-    assert straight["status"] == "DONE" and straight["claimed_by"] is None
-
-    # The last line done by its cutter closes the order; marking one undone reopens it.
-    await w.c1.post(f"{base}/claim", json={"line_ids": [c]})
+    # Only the cutter presses Xong: an engineer has no way to mark a việc done.
+    no_route = await w.eng.post(f"{base}/lines/{a}/mark-done")
+    assert no_route.status_code in (404, 405)
+    await w.c1.post(f"{base}/lines/{a}/complete")
+    await w.c1.post(f"{base}/claim", json={"line_ids": [b, c]})
+    await w.c1.post(f"{base}/lines/{b}/complete")
     closed = (await w.c1.post(f"{base}/lines/{c}/complete")).json()
     assert closed["status"] == "DONE" and closed["lines"][2]["completed_by"]["name"] == "Cắt 01"
+
+    # Marking one undone reopens the order and hands the việc back to its cutter.
     reopened = (await w.eng.post(f"{base}/lines/{b}/mark-open")).json()
-    assert reopened["status"] == "OPEN" and reopened["lines"][1]["status"] == "OPEN"
+    assert reopened["status"] == "OPEN" and reopened["lines"][1]["status"] == "CLAIMED"
     back = (await w.eng.post(f"{base}/lines/{a}/mark-open")).json()["lines"][0]
     assert (back["status"], back["claimed_by"]["name"], back["completed_by"]) == (
         "CLAIMED",
@@ -940,9 +942,9 @@ async def test_engineer_assigns_marks_done_and_reopens(world) -> None:
     types = [e["type"] for e in (await w.eng.get(f"{base}/events")).json()]
     assert types[:4] == ["marked_open", "order_reopened", "marked_open", "order_completed"]
 
-    # The holder is told the line is back; the edit made before it was done is no longer news.
+    # The holder is told the việc are back; the edit made before they were done is no longer news.
     notices = (await w.c1.get("/api/cutting/change-notices")).json()
-    assert [e["type"] for e in notices[0]["events"]] == ["marked_open"]
+    assert [e["type"] for e in notices[0]["events"]] == ["marked_open", "marked_open"]
     until = notices[0]["events"][-1]["created_at"]
     await w.c1.post(f"{base}/acknowledge-changes", json={"until": until})
     assert (await w.c1.get("/api/cutting/change-notices")).json() == []
@@ -957,8 +959,7 @@ async def test_engineer_assigns_marks_done_and_reopens(world) -> None:
 
     latest = (await w.eng.get(base)).json()
     await w.eng.post(f"{base}/recall", json={"expected_version": latest["version"]})
-    for verb in ("mark-done", "mark-open"):
-        await error(await w.eng.post(f"{base}/lines/{a}/{verb}"), 409, "ORDER_RECALLED")
+    await error(await w.eng.post(f"{base}/lines/{a}/mark-open"), 409, "ORDER_RECALLED")
     refused = await w.eng.post(f"{base}/lines/{b}/assign", json={"user_id": c1_id})
     await error(refused, 409, "ORDER_RECALLED")
 

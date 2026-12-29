@@ -39,6 +39,7 @@ export function StopBanners({ requests }: { requests: StopRequest[] }) {
 }
 
 function ChangeBanner({ notice }: { notice: ChangeNotice }) {
+  const held = (no: unknown) => { const line = notice.lines.find((item) => item.no === no); return line && `${line.material_name} ${formatMm(line.thickness_mm)} × ${line.quantity}`; };
   const assigned = notice.events.every((event) => event.type === "assigned");
   const acknowledge = useOrderAction(notice.order_id);
   return (
@@ -50,7 +51,7 @@ function ChangeBanner({ notice }: { notice: ChangeNotice }) {
         </p>
         <ul className="mt-0.5">
           {notice.events.map((event) => (
-            <li key={event.id}><span className="tabular-nums">{formatTime(event.created_at)}</span> · {event.actor.name} {describeEvent(event)}</li>
+            <li key={event.id}><span className="tabular-nums">{formatTime(event.created_at)}</span> · {event.actor.name} {describeEvent(event, held)}</li>
           ))}
         </ul>
       </div>

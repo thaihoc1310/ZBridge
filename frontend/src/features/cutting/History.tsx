@@ -10,11 +10,14 @@ type Rec = Record<string, unknown>;
 const FIELDS: Record<string, string> = { thickness_mm: "độ dày", quantity: "số lượng", material_name: "chất liệu", material_id: "chất liệu", note: "ghi chú" };
 const show = (field: string, value: unknown) => (field === "thickness_mm" ? formatMm(Number(value)) : value === null || value === "" ? "(trống)" : String(value));
 const when = (value: unknown) => (typeof value === "string" ? formatDayTime(value) : "không hạn");
-const lineText = (line: Rec) => `việc ${line.no} (${line.material_name} · ${formatMm(Number(line.thickness_mm))} × ${line.quantity})`;
+const spec = (line: Rec) => `${line.material_name} ${formatMm(Number(line.thickness_mm))} × ${line.quantity}`;
+/** Names a việc by number, or, given `held` (a banner for the cutter), by what it is. */
+type Held = (no: unknown) => string | undefined;
 const day = (value: unknown) => (typeof value === "string" ? formatDay(value, true) : "không hạn");
 const pair = (value: unknown) => (Array.isArray(value) ? value : [null, null]);
 
-function revised(data: Rec) {
+function revised(data: Rec, held?: Held) {
+  const lineText = (line: Rec) => (held ? spec(line) : `việc ${line.no} (${line.material_name} · ${formatMm(Number(line.thickness_mm))} × ${line.quantity})`);
   const parts: string[] = [];
   const list = (key: string) => (Array.isArray(data[key]) ? (data[key] as Rec[]) : []);
   list("lines_added").forEach((line) => parts.push(`thêm ${lineText(line)}`));
@@ -22,7 +25,7 @@ function revised(data: Rec) {
   list("lines_changed").forEach((line) => {
     Object.entries((line.changes ?? {}) as Rec).forEach(([field, change]) => {
       const [from, to] = pair(change);
-      parts.push(`đổi việc ${line.no}: ${FIELDS[field] ?? field} từ ${show(field, from)} sang ${show(field, to)}`);
+      parts.push(`đổi ${(held && held(line.no)) ?? `việc ${line.no}`}: ${FIELDS[field] ?? field} từ ${show(field, from)} sang ${show(field, to)}`);
     });
   });
   if (data.due_at) parts.push(`đổi hạn từ ${when(pair(data.due_at)[0])} sang ${when(pair(data.due_at)[1])}`);
@@ -36,21 +39,21 @@ function revised(data: Rec) {
   return (parts.length ? parts.join("; ") : "sửa phiếu") + (data.reason ? ` — lý do: ${data.reason}` : "");
 }
 
-export function describeEvent(event: CuttingEvent) {
+export function describeEvent(event: CuttingEvent, held?: Held) {
   const d = event.data as Rec;
   const no = event.line_no;
   const lines = Array.isArray(d.lines) ? (d.lines as unknown[]).join(", ") : String(no ?? "");
   switch (event.type) {
     case "created": return "tạo phiếu";
-    case "revised": return revised(d);
+    case "revised": return revised(d, held);
     case "claimed": return `nhận việc ${lines}`;
     case "released": return `trả việc ${no}`;
     case "completed": return `xong việc ${no}`;
     case "reopened": return `hoàn tác Xong việc ${no}`;
     case "unassigned": return `gỡ ${d.previous_holder ?? "người nhận"} khỏi việc ${no}`;
-    case "assigned": return `giao việc ${no} cho ${d.to ?? "thợ"}`;
+    case "assigned": return held ? `giao việc: ${held(no) ?? `việc ${no}`}` : `giao việc ${no} cho ${d.to ?? "thợ"}`;
     case "marked_done": return `đánh dấu xong việc ${no}`;
-    case "marked_open": return `đánh dấu chưa xong việc ${no}`;
+    case "marked_open": return held ? `đánh dấu chưa xong: ${held(no) ?? `việc ${no}`}` : `đánh dấu chưa xong việc ${no}`;
     case "recalled": return `thu hồi phiếu${d.reason ? ` — lý do: ${d.reason}` : ""}`;
     case "recall_acknowledged": return "đã biết phiếu bị thu hồi";
     case "order_completed": return "phiếu hoàn tất, mọi việc đã xong";

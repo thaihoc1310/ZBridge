@@ -97,13 +97,14 @@ function Board() {
   const user = useSession();
   const { can } = usePermissions();
   const canWork = can(PERMISSIONS.cuttingWork);
+  const canWrite = can(PERMISSIONS.cuttingWrite);
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const paramsRef = useRef(params);
   paramsRef.current = params; // debounce timers must patch the latest URL, not the one they were created under
   const [materialsOpen, setMaterialsOpen] = useState(false);
   const get = (key: string) => params.get(key) ?? "";
-  const tab = (TABS.find((item) => item.id === get("tab"))?.id ?? "open") as Tab;
+  const tab = (TABS.find((item) => item.id === get("tab") && (item.id !== "recalled" || canWrite))?.id ?? "open") as Tab;
   const material = get("material"); // comma-separated ids
   const thickness = get("thickness"); // comma-separated mm
   // URL and localStorage are untrusted: only well-formed values reach the query.
@@ -169,7 +170,7 @@ function Board() {
   useEffect(() => { if (total > 0 && page > lastPage) patch({ page: lastPage > 1 ? String(lastPage) : null }); }, [total, page, lastPage]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const clearFilters = () => { setSearch(""); patch({ material: null, thickness: null, customer: null, q: null, ordered_from: null, ordered_to: null }); };
-  const tabs = TABS.filter((item) => item.id !== "mine" || canWork);
+  const tabs = TABS.filter((item) => (item.id !== "mine" || canWork) && (item.id !== "recalled" || canWrite));
   // The material/thickness filter travels along so the detail page can highlight the matching việc.
   const detailPath = (order: CuttingOrder) => {
     const keep = new URLSearchParams();

@@ -152,6 +152,8 @@ async def orders(
     db: AsyncSession = Depends(get_db),
     actor: User = Depends(can_read),
 ) -> OrderListResponse:
+    if tab == "recalled" and CUTTING_WRITE not in actor.permission_codes:
+        raise AppError("FORBIDDEN", "Chỉ kỹ thuật xem được phiếu đã thu hồi.", 403)
     return await service.list_orders(
         db,
         actor,
@@ -291,16 +293,6 @@ async def assign(
 ) -> OrderResponse:
     order = await service.assign_line(db, actor, order_id, line_id, body.user_id)
     return _out(order, actor)
-
-
-@router.post("/orders/{order_id}/lines/{line_id}/mark-done", response_model=OrderResponse)
-async def mark_done(
-    order_id: uuid.UUID,
-    line_id: uuid.UUID,
-    db: AsyncSession = Depends(get_db),
-    actor: User = Depends(can_write),
-) -> OrderResponse:
-    return _out(await service.mark_done(db, actor, order_id, line_id), actor)
 
 
 @router.post("/orders/{order_id}/lines/{line_id}/mark-open", response_model=OrderResponse)
