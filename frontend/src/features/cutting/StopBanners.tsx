@@ -39,6 +39,7 @@ export function StopBanners({ requests }: { requests: StopRequest[] }) {
 }
 
 function ChangeBanner({ notice }: { notice: ChangeNotice }) {
+  const held = (no: unknown) => { const line = notice.lines.find((item) => item.no === no); return line && `${line.material_name} ${formatMm(line.thickness_mm)} × ${line.quantity}`; };
   const assigned = notice.events.every((event) => event.type === "assigned");
   const acknowledge = useOrderAction(notice.order_id);
   return (
@@ -46,11 +47,11 @@ function ChangeBanner({ notice }: { notice: ChangeNotice }) {
       {assigned ? <UserPlus className="hidden h-7 w-7 shrink-0 sm:block" /> : <PencilLine className="hidden h-7 w-7 shrink-0 sm:block" />}
       <div className="min-w-0 flex-1 text-[15px] leading-relaxed">
         <p className="font-semibold">
-          <Link to={`/cutting/orders/${notice.order_id}`} className="font-mono underline-offset-2 hover:underline">{notice.code}</Link> · {notice.customer_name} {assigned ? "— bạn vừa được giao việc:" : "vừa được sửa, bạn đang cắt phiếu này:"}
+          <Link to={`/cutting/orders/${notice.order_id}`} className="underline-offset-2 hover:underline">{notice.customer_name}</Link>
         </p>
         <ul className="mt-0.5">
           {notice.events.map((event) => (
-            <li key={event.id}><span className="tabular-nums">{formatTime(event.created_at)}</span> · {event.actor.name} {describeEvent(event)}</li>
+            <li key={event.id}><span className="tabular-nums">{formatTime(event.created_at)}</span> · {event.actor.name} {describeEvent(event, held)}</li>
           ))}
         </ul>
       </div>

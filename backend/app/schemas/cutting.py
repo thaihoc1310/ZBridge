@@ -222,19 +222,21 @@ class EventResponse(BaseModel):
     created_at: datetime
 
 
-class ChangeNotice(BaseModel):
-    order_id: uuid.UUID
-    code: str
-    customer_name: str
-    events: list[EventResponse]
-
-
 class StopLine(BaseModel):
     id: uuid.UUID
     no: int
     material_name: str
     thickness_mm: float
     quantity: int
+
+
+class ChangeNotice(BaseModel):
+    order_id: uuid.UUID
+    code: str
+    customer_name: str
+    events: list[EventResponse]
+    #: The user's own lines in this order, so a banner can name a việc by what it is.
+    lines: list[StopLine] = []
 
 
 class StopRequest(BaseModel):

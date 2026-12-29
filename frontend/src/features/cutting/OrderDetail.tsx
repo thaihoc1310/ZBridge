@@ -59,8 +59,6 @@ function Detail({ order, material, thickness, offline }: { order: CuttingOrder; 
     reopen: (line: CuttingLine) => run(lineAction(line, "reopen")),
     unassign: (line: CuttingLine) => setConfirm({ kind: "unassign", line }),
     assign: (line: CuttingLine, worker: Worker) => run(lineAction(line, "assign"), { user_id: worker.id }, () => toast(`Đã giao việc ${line.no} cho ${worker.name}`)),
-    markDone: (line: CuttingLine) => run(lineAction(line, "mark-done"), undefined, () =>
-      toast(`Đã đánh dấu xong việc ${line.no}`, { action: { label: "Hoàn tác", run: () => action.mutate({ path: lineAction(line, "mark-open") }) } })),
     markOpen: (line: CuttingLine) => run(lineAction(line, "mark-open"), undefined, () => toast(`Đã mở lại việc ${line.no}`)),
   };
   const close = () => setConfirm(null);

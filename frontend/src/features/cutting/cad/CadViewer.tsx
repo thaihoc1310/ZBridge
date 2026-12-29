@@ -107,10 +107,10 @@ export function CadViewer({ file, onClose, className, fullscreen }: { file: Cutt
       <div className="absolute inset-0"><div ref={box} className={cn("h-full w-full", dark ? "bg-[#0b1220]" : "bg-slate-50")} /></div>
       {state === "ready" && (
         <div className="absolute right-3 top-3 z-10 flex gap-2">
-          <button className={tool} onClick={fit} aria-label="Vừa khung"><Maximize className="h-4 w-4" /><span className={fullscreen ? "" : "hidden sm:inline"}>Vừa khung</span></button>
+          <button className={tool} onClick={fit} aria-label="Vừa khung"><Maximize className="h-4 w-4" /><span className="hidden sm:inline">Vừa khung</span></button>
           <button className={tool} onClick={() => setDark((value) => !value)} aria-label={dark ? "Nền sáng" : "Nền tối"}>{dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}</button>
-          {layers.length > 1 && <button className={tool} onClick={() => setLayersOpen((value) => !value)} aria-expanded={layersOpen}><Layers className="h-4 w-4" />Lớp</button>}
-          {!fullscreen && <a className={tool} href={downloadUrl(file.id)} aria-label="Tải về"><Download className="h-4 w-4" /></a>}
+          {layers.length > 1 && <button className={tool} onClick={() => setLayersOpen((value) => !value)} aria-expanded={layersOpen} aria-label="Lớp"><Layers className="h-4 w-4" /><span className="hidden sm:inline">Lớp</span></button>}
+          {!fullscreen && <a className={tool} href={downloadUrl(file.id)} aria-label="Tải về"><Download className="h-4 w-4" /><span className="hidden sm:inline">Tải về</span></a>}
           {onClose && <button className={tool} onClick={onClose} aria-label="Đóng"><X className="h-4 w-4" /></button>}
         </div>
       )}
