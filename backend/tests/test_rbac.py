@@ -769,3 +769,26 @@ async def test_narrow_admin_grants_cannot_be_turned_into_full_admin(client) -> N
         "/api/roles", json={"name": "Chỉ xem", "permissions": ["user:read"]}
     )
     assert same.status_code == 201, same.text
+
+
+async def test_a_used_session_is_renewed_so_it_never_lapses(client, session_factory) -> None:
+    session = await _login(client, OWNER_EMAIL, OWNER_PASSWORD)
+    # A fresh session is not re-issued on every request.
+    assert "set-cookie" not in (await client.get("/api/auth/me")).headers
+
+    async with session_factory() as db:
+        user = await db.get(User, uuid.UUID(session["id"]))
+        user.password_changed_at = datetime.now(UTC) - timedelta(days=3)
+        await db.commit()
+    issued = datetime.now(UTC) - timedelta(days=2)
+    old = jwt.encode(
+        {"sub": session["id"], "iat": issued, "exp": issued + timedelta(days=30)},
+        settings.jwt_secret,
+        algorithm="HS256",
+    )
+    client.cookies.set("access_token", old)
+    renewed = await client.get("/api/auth/me")
+    assert renewed.status_code == 200
+    cookie = renewed.headers["set-cookie"]
+    assert cookie.startswith("access_token=") and old not in cookie
+    assert f"Max-Age={settings.jwt_expire_minutes * 60}" in cookie
