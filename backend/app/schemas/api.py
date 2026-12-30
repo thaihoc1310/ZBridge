@@ -657,7 +657,7 @@ class DebtReminderRunListResponse(BaseModel):
     limit: int
     pages: int
     status_counts: dict[str, int]
-    retention_days: int = 45
+    retention_days: int = 30
 
 
 class DriveFolderCreate(BaseModel):

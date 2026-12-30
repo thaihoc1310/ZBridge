@@ -68,7 +68,7 @@ export function DebtPaymentHistoryPanel() {
       </div>
       <p className="text-xs text-muted-foreground">
         Trạng thái công nợ là trạng thái hiện tại của khách hàng; bot không tự chuyển, kế toán
-        cập nhật trên trang khách hàng. Dữ liệu được lưu {query.data?.retention_days ?? 45} ngày.
+        cập nhật trên trang khách hàng. Dữ liệu được lưu {query.data?.retention_days ?? 30} ngày.
       </p>
       <label className="relative block">
         <Search className="absolute left-3 top-3.5 h-4 w-4 text-muted-foreground" />

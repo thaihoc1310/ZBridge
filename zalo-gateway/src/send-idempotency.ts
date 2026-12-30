@@ -6,7 +6,7 @@ import type { SendResult } from "./zalo/types.js";
 type Receipt = { result: SendResult; stored_at: string };
 type ReceiptFile = { version: 1; receipts: Record<string, Receipt> };
 
-const RETENTION_MS = 45 * 24 * 60 * 60 * 1_000;
+const RETENTION_MS = 30 * 24 * 60 * 60 * 1_000;
 const MAX_RECEIPTS = 20_000;
 
 /** Deduplicates backend retries after Zalo has already accepted a send. */

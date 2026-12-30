@@ -110,8 +110,8 @@ export function DebtReminderHistoryPanel() {
       <p className="text-xs text-muted-foreground">
         {month
           ? "Chỉ hiển thị các lượt của tháng đã chọn."
-          : "Hiển thị mọi lượt còn lưu trong 45 ngày gần nhất."}{" "}
-        Dữ liệu cũ hơn 45 ngày được tự động xóa.
+          : "Hiển thị mọi lượt còn lưu trong 30 ngày gần nhất."}{" "}
+        Dữ liệu cũ hơn 30 ngày được tự động xóa.
       </p>
       <div className="flex flex-col gap-3 sm:flex-row">
         <label className="relative flex-1">
@@ -135,7 +135,7 @@ export function DebtReminderHistoryPanel() {
             setPage(1);
           }}
         >
-          <option value="">45 ngày gần nhất</option>
+          <option value="">30 ngày gần nhất</option>
           {retainedMonths().map(({ value, label }) => (
             <option key={value} value={value}>
               {label}

@@ -241,7 +241,7 @@ async def test_debt_history_expands_the_three_delivery_steps() -> None:
             page=1,
             limit=20,
         )
-        assert result.retention_days == 45
+        assert result.retention_days == 30
         assert result.total == 1
         assert [step.status for step in result.items[0].steps] == [
             "SENT",

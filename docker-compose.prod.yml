@@ -161,6 +161,8 @@ services:
       TZ: ${TZ:-Asia/Ho_Chi_Minh}
     volumes:
       - ./secrets:/run/secrets:ro
+      # The nightly retention job deletes drawings of expired cutting orders.
+      - cutting-files:/data/cutting-files
     depends_on:
       migrate:
         condition: service_completed_successfully

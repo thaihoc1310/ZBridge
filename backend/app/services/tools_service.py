@@ -360,7 +360,7 @@ async def list_debt_reminder_runs(
     page: int,
     limit: int,
 ) -> DebtReminderRunListResponse:
-    # No month means everything still retained (45 days): showing only the
+    # No month means everything still retained (30 days): showing only the
     # current month left the list almost empty at the start of every month.
     scope = []
     if month:
