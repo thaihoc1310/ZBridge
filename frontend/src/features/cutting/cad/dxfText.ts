@@ -1,20 +1,22 @@
-import { materialKey } from "../materials.ts";
+import { addTo, suggestFromTexts, type Reading, type Suggestion, type TextItem } from "./labels.ts";
 
-export type Suggestion = { material: string; thickness: number; quantity: number };
+export type { Reading, Suggestion, TextItem } from "./labels.ts";
 
-/** Plain text of TEXT/MTEXT entities in the ENTITIES section (MTEXT chunks 3+1 joined). */
-export function extractDxfTexts(dxf: string): string[] {
+/** TEXT/MTEXT of the ENTITIES section (model space) with their insertion point and height. */
+export function extractDxfTexts(dxf: string): TextItem[] {
   const lines = dxf.split(/\r?\n/);
-  const texts: string[] = [];
+  const texts: TextItem[] = [];
   let inEntities = false;
   let entity = "";
   let chunks: string[] = [];
+  let x = 0, y = 0, h = 0;
   const flush = () => {
     if (entity === "TEXT" || entity === "MTEXT") {
       const text = stripMtext(chunks.join(""), "\n").trim();
-      if (text) texts.push(text);
+      if (text) texts.push({ text, x, y, h });
     }
     chunks = [];
+    x = y = h = 0;
   };
   for (let i = 0; i + 1 < lines.length; i += 2) {
     const code = lines[i].trim();
@@ -28,6 +30,9 @@ export function extractDxfTexts(dxf: string): string[] {
     if (code === "2" && entity === "SECTION") inEntities = value.trim() === "ENTITIES";
     if (!inEntities) continue;
     if (code === "3" || code === "1") chunks.push(value);
+    else if (code === "10") x = Number(value);
+    else if (code === "20") y = Number(value);
+    else if (code === "40") h = Number(value);
   }
   flush();
   return texts;
@@ -37,8 +42,8 @@ export function extractDxfTexts(dxf: string): string[] {
 export function stripMtext(value: string, lineBreak = " ") {
   return value
     .replace(/\\U\+([0-9a-fA-F]{4})/g, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)))
-    .replace(/\\[fHCAWQT][^;]*;/g, "")
-    .replace(/\\[Pp]/g, lineBreak)
+    .replace(/\\[fFHCAWQTp][^;]*;/g, "")
+    .replace(/\\P/g, lineBreak)
     .replace(/\\~/g, " ")
     .replace(/\\[LlOoKk]/g, "")
     .replace(/\\\\/g, "\\")
@@ -49,53 +54,25 @@ export function stripMtext(value: string, lineBreak = " ") {
     .normalize("NFC");
 }
 
-const ANNOTATION = /(.+?)\s+d[àầa]y\s+(\d+(?:[.,]\d+)?)\s*mm[\s,.;]*SL\s*[:=]?\s*(\d+)/giu;
+export const suggestFromDxf = (dxf: string): Reading => suggestFromTexts(extractDxfTexts(dxf));
 
-/** Matches "<material> dày <t> mm, SL: <n>" in any text. */
-export function parseAnnotations(texts: string[]): Suggestion[] {
-  const found: Suggestion[] = [];
-  for (const raw of texts) {
-    const text = raw.normalize("NFC");
-    for (const match of text.matchAll(ANNOTATION)) {
-      // A leading "label:" is not part of the material.
-      const material = match[1].replace(/^[^:]*:/, "").replace(/^[\s.,;:]+|[\s.,;:]+$/g, "");
-      const thickness = Number(match[2].replace(",", "."));
-      const quantity = Number(match[3]);
-      if (material && thickness > 0 && quantity > 0) found.push({ material, thickness, quantity });
-    }
-  }
-  return found;
-}
+const signature = (items: Suggestion[]) => items.map((item) => `${item.material}|${item.thickness}|${item.quantity}|${item.note ?? ""}`).sort().join(";");
 
-/** One suggestion per (material, thickness), quantities summed; first spelling wins. */
-export function mergeSuggestions(items: Suggestion[]): Suggestion[] {
-  const merged = new Map<string, Suggestion>();
-  for (const item of items) {
-    const key = `${materialKey(item.material)}|${item.thickness}`;
-    const existing = merged.get(key);
-    if (existing) existing.quantity += item.quantity;
-    else merged.set(key, { ...item });
-  }
-  return [...merged.values()];
-}
+export type Drawing = Reading & { kind: "dxf" | "dwg" };
 
-export const suggestFromDxf = (dxf: string) => mergeSuggestions(parseAnnotations(extractDxfTexts(dxf)));
-
-const signature = (items: Suggestion[]) => items.map((item) => `${materialKey(item.material)}|${item.thickness}|${item.quantity}`).sort().join(";");
-
-export type Drawing = { kind: "dxf" | "dwg"; items: Suggestion[] };
-
-/** Per-file suggestions -> one list. A drawing equal to an earlier unmatched one of the OTHER format is the same drawing (paired 1:1, counted once); same-format files sum. */
-export function combineDrawings(drawings: Drawing[]): Suggestion[] {
+/** Per-file readings -> one. A drawing equal to an earlier unmatched one of the OTHER format is the same drawing (paired 1:1, counted once); same-format files sum. */
+export function combineDrawings(drawings: Drawing[]): Reading {
   const open: Record<Drawing["kind"], string[]> = { dxf: [], dwg: [] };
-  const kept: Suggestion[][] = [];
-  for (const { kind, items } of drawings) {
-    if (!items.length) continue;
-    const sig = signature(items);
-    const other = open[kind === "dxf" ? "dwg" : "dxf"];
+  const kept: Reading[] = [];
+  for (const drawing of drawings) {
+    if (!drawing.items.length) { kept.push({ items: [], warnings: drawing.warnings }); continue; }
+    const sig = signature(drawing.items);
+    const other = open[drawing.kind === "dxf" ? "dwg" : "dxf"];
     const at = other.indexOf(sig);
     if (at >= 0) other.splice(at, 1);
-    else { open[kind].push(sig); kept.push(items); }
+    else { open[drawing.kind].push(sig); kept.push(drawing); }
   }
-  return mergeSuggestions(kept.flat());
+  const merged = new Map<string, Suggestion>();
+  for (const item of kept.flatMap((reading) => reading.items)) addTo(merged, item);
+  return { items: [...merged.values()], warnings: [...new Set(kept.flatMap((reading) => reading.warnings))] };
 }

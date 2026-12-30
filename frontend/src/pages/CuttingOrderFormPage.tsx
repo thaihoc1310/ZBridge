@@ -93,12 +93,13 @@ function Form({ order, source, onReload }: { order?: CuttingOrder; source?: Cutt
   });
   const onDrawing = useCallback((key: string, file: File) => {
     if (file.size > 10 * 1024 * 1024) return; // parsing runs on the main thread; suggestions are optional
-    void suggestFromFile(file).then((items) => setDrawings((prev) => new Map(prev).set(key, { kind: /\.dwg$/i.test(file.name) ? "dwg" : "dxf", items })));
+    void suggestFromFile(file).then((reading) => setDrawings((prev) => new Map(prev).set(key, { kind: /\.dwg$/i.test(file.name) ? "dwg" : "dxf", ...reading })));
   }, []);
   const files = useUploads(order?.files ?? [], onDrawing);
-  const found = useMemo(() => combineDrawings(files.uploads.flatMap((item) => drawings.get(item.key) ?? []))
+  const reading = useMemo(() => combineDrawings(files.uploads.flatMap((item) => drawings.get(item.key) ?? [])), [drawings, files.uploads]);
+  const found = useMemo(() => reading.items
     .map((item) => ({ ...item, quantity: item.quantity - (applied.get(suggestionKey(item)) ?? 0) }))
-    .filter((item) => item.quantity > 0), [drawings, applied, files.uploads]);
+    .filter((item) => item.quantity > 0), [reading, applied]);
 
   // Done lines are frozen; claimed ones stay editable (their holder keeps them) but cannot be removed.
   const locked = useMemo(() => new Map((order?.lines ?? []).filter((line) => line.status === "DONE").map((line) => [line.id, line])), [order]);
@@ -123,7 +124,7 @@ function Form({ order, source, onReload }: { order?: CuttingOrder; source?: Cutt
       // Same material and thickness is one line: add the shapes instead of dropping them.
       const at = match ? next.findIndex((line) => line.materialId === match.id && parseDecimal(line.thickness) === item.thickness) : -1;
       if (at >= 0) next[at] = { ...next[at], quantity: (next[at].quantity || 0) + item.quantity };
-      else next.push({ ...blankLine(), materialId: match?.id ?? "", hint: match ? undefined : item.material, thickness: String(item.thickness).replace(".", ","), quantity: item.quantity });
+      else next.push({ ...blankLine(), materialId: match?.id ?? "", hint: match ? undefined : item.material, thickness: String(item.thickness).replace(".", ","), quantity: item.quantity, note: item.note ?? "" });
       touched.push(next[at >= 0 ? at : next.length - 1].key);
     }
     if (!next.length) return;
@@ -242,7 +243,7 @@ function Form({ order, source, onReload }: { order?: CuttingOrder; source?: Cutt
           <Section title="Bản vẽ" note={inProgress ? "Đã có người nhận việc: thay bản vẽ thì thợ đang cắt sẽ thấy bản mới." : source ? `Đã chép các việc chưa cắt xong của ${source.code}; bản vẽ cũ không chép sang — tải bản vẽ mới lên.` : "Tệp DXF/DWG có ghi chú dạng “Inox 304 dày 2mm, SL:2” sẽ được tự đọc thành việc cắt."}>
             <UploadZone uploads={files.uploads} onAdd={files.add} onRemove={files.remove} onRetry={files.retry} onView={setViewing} />
             <div className="mt-3 empty:hidden">
-              <Suggestions items={found} materials={materials.data ?? []} canManage={canManage} onApply={apply} onSkip={take} onCreateMaterial={async (name) => { await createMaterial.mutateAsync(name); }} />
+              <Suggestions items={found} warnings={reading.warnings} materials={materials.data ?? []} canManage={canManage} onApply={apply} onSkip={take} onCreateMaterial={async (name) => { await createMaterial.mutateAsync(name); }} />
             </div>
           </Section>
 
