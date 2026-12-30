@@ -399,3 +399,80 @@ async def test_only_finished_mention_followups_are_purged() -> None:
         assert remaining == ["recently-cancelled", "still-waiting"]
 
     await engine.dispose()
+
+
+async def test_finished_cutting_orders_and_drawings_go_after_180_days(
+    tmp_path, monkeypatch
+) -> None:
+    from decimal import Decimal
+
+    from app.core.config import settings
+    from app.models.entities import (
+        CuttingEvent,
+        CuttingFile,
+        CuttingLine,
+        CuttingMaterial,
+        CuttingOrder,
+        CuttingOrderStatus,
+    )
+    from app.services.log_retention import delete_expired_cutting_orders
+
+    monkeypatch.setattr(settings, "cutting_files_dir", str(tmp_path))
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    async with engine.begin() as connection:
+        await connection.run_sync(Base.metadata.create_all)
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
+    now = datetime(2027, 7, 1, tzinfo=UTC)
+    old, recent = now - timedelta(days=181), now - timedelta(days=179)
+    specs = {
+        "done-old": (CuttingOrderStatus.DONE, {"completed_at": old}),
+        "recalled-old": (CuttingOrderStatus.RECALLED, {"recalled_at": old}),
+        "done-recent": (CuttingOrderStatus.DONE, {"completed_at": recent}),
+        "open-ancient": (CuttingOrderStatus.OPEN, {}),
+    }
+    async with sessions() as db:
+        material = CuttingMaterial(name="Inox 304", name_key="inox 304")
+        db.add(material)
+        await db.flush()
+        for number, (name, (status, stamps)) in enumerate(specs.items(), start=1):
+            order = CuttingOrder(
+                number=number,
+                customer_name=name,
+                ordered_on=(now - timedelta(days=400)).date(),
+                status=status,
+                created_by_name="Kỹ thuật",
+                **stamps,
+            )
+            db.add(order)
+            await db.flush()
+            db.add(
+                CuttingLine(
+                    order_id=order.id,
+                    no=1,
+                    material_id=material.id,
+                    material_name="Inox 304",
+                    thickness_mm=Decimal(2),
+                    quantity=1,
+                )
+            )
+            db.add(CuttingEvent(order_id=order.id, actor_name="Kỹ thuật", type="created"))
+            db.add(
+                CuttingFile(
+                    order_id=order.id,
+                    original_name=f"{name}.dxf",
+                    size_bytes=1,
+                    sha256="0" * 64,
+                    storage_key=name,
+                )
+            )
+            (tmp_path / name).write_bytes(b"x")
+        await db.commit()
+
+        assert await delete_expired_cutting_orders(db, now=now) == 2
+        assert await delete_expired_cutting_orders(db, now=now) == 0
+        left = set((await db.scalars(select(CuttingOrder.customer_name))).all())
+        assert left == {"done-recent", "open-ancient"}
+        assert len((await db.scalars(select(CuttingLine.id))).all()) == 2
+        assert len((await db.scalars(select(CuttingEvent.id))).all()) == 2
+        assert sorted(p.name for p in tmp_path.iterdir()) == ["done-recent", "open-ancient"]
+    await engine.dispose()
