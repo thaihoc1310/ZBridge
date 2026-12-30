@@ -164,7 +164,7 @@ export function MentionSettingsPage() {
                 tone="rose"
                 title="Lịch sử nhắc công nợ"
                 description="Theo dõi từng lượt gửi ảnh, link và nội dung nhắc."
-                summary="Lưu 45 ngày"
+                summary="Lưu 30 ngày"
                 onClick={() => setPanel("debt-history")}
               />
             )}
@@ -174,7 +174,7 @@ export function MentionSettingsPage() {
                 tone="emerald"
                 title="Lịch sử báo thanh toán"
                 description="Khách nào được bot báo đã thanh toán, và kế toán đã chuyển trạng thái chưa."
-                summary="Lưu 45 ngày"
+                summary="Lưu 30 ngày"
                 onClick={() => setPanel("debt-payment-history")}
               />
             )}
@@ -258,7 +258,7 @@ export function MentionSettingsPage() {
         onClose={() => setPanel(null)}
         className="max-w-6xl"
         title="Lịch sử nhắc công nợ"
-        description="Mọi lượt nhắc trong 45 ngày gần nhất; có thể lọc theo tháng."
+        description="Mọi lượt nhắc trong 30 ngày gần nhất; có thể lọc theo tháng."
       >
         <DebtReminderHistoryPanel />
       </Modal>

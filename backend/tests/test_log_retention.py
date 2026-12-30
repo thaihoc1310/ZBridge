@@ -205,7 +205,7 @@ async def test_context_keeps_the_source_of_an_active_loop() -> None:
     await engine.dispose()
 
 
-async def test_finished_debt_reminder_runs_keep_exactly_45_days() -> None:
+async def test_finished_debt_reminder_runs_keep_exactly_30_days() -> None:
     engine = create_async_engine("sqlite+aiosqlite:///:memory:")
     async with engine.begin() as connection:
         await connection.run_sync(Base.metadata.create_all)
@@ -235,7 +235,7 @@ async def test_finished_debt_reminder_runs_keep_exactly_45_days() -> None:
         )
         db.add(automation)
         await db.flush()
-        for age in (46, 45, 10):
+        for age in (31, 30, 10):
             processed_at = now - timedelta(days=age)
             db.add(
                 DebtReminderRun(
@@ -265,12 +265,12 @@ async def test_finished_debt_reminder_runs_keep_exactly_45_days() -> None:
             (now.replace(tzinfo=None) - run.processed_at).days
             for run in remaining
             if run.processed_at is not None
-        ) == [10, 45]
+        ) == [10, 30]
 
     await engine.dispose()
 
 
-async def test_finished_drive_jobs_keep_exactly_45_days() -> None:
+async def test_finished_drive_jobs_keep_exactly_30_days() -> None:
     engine = create_async_engine("sqlite+aiosqlite:///:memory:")
     async with engine.begin() as connection:
         await connection.run_sync(Base.metadata.create_all)
@@ -287,7 +287,7 @@ async def test_finished_drive_jobs_keep_exactly_45_days() -> None:
         )
         db.add(folder)
         await db.flush()
-        for age in (46, 45, 10):
+        for age in (31, 30, 10):
             db.add(
                 DriveConversionJob(
                     folder_id=folder.id,
@@ -313,7 +313,7 @@ async def test_finished_drive_jobs_keep_exactly_45_days() -> None:
             (now.replace(tzinfo=None) - job.finished_at).days
             for job in remaining
             if job.finished_at is not None
-        ) == [10, 45]
+        ) == [10, 30]
 
     await engine.dispose()
 
