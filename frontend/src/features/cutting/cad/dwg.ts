@@ -1,3 +1,5 @@
+import { decodeDxf } from "./decode";
+
 // Relative path: the package "exports" map hides the wasm from bare specifiers.
 import wasmUrl from "../../../../node_modules/@mlightcad/libredwg-web/wasm/libredwg-web.wasm?url";
 
@@ -11,5 +13,6 @@ export async function dwgToDxf(buffer: ArrayBuffer): Promise<string> {
   ).catch((e) => { libPromise = null; throw e; });
   const out = (await libPromise).dwg_write_dxf(buffer);
   if (!out) throw new Error("dwg-convert");
-  return typeof out === "string" ? out : new TextDecoder().decode(out);
+  // Pre-2007 DWGs come out in their ANSI codepage, not UTF-8 ("Thép" would read "Th�p").
+  return typeof out === "string" ? out : decodeDxf(out);
 }

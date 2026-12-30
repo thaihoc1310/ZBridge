@@ -1,4 +1,4 @@
-import { Sparkles } from "lucide-react";
+import { Sparkles, TriangleAlert } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../../../components/ui/Button";
 import { cn } from "../../../lib/cn";
@@ -22,9 +22,9 @@ const EXIT_MS = 250;
 const reduced = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 type Row = { key: string; item: Suggestion; leaving: boolean };
 
-/** Items found in the drawings; every việc is confirmed (Thêm) or dropped (Bỏ qua) by the user. */
-export function Suggestions({ items, materials, canManage, onApply, onSkip, onCreateMaterial }: {
-  items: Suggestion[]; materials: Material[]; canManage: boolean; onApply: (items: Suggestion[], all: boolean) => void; onSkip: (items: Suggestion[]) => void; onCreateMaterial: (name: string) => Promise<void>;
+/** Items found in the drawings; every việc is confirmed (Thêm) or dropped (Bỏ qua) by the user. `warnings`: what the reader could not take. */
+export function Suggestions({ items, warnings = [], materials, canManage, onApply, onSkip, onCreateMaterial }: {
+  items: Suggestion[]; warnings?: string[]; materials: Material[]; canManage: boolean; onApply: (items: Suggestion[], all: boolean) => void; onSkip: (items: Suggestion[]) => void; onCreateMaterial: (name: string) => Promise<void>;
 }) {
   // Rows that were just added/skipped stay mounted while they collapse.
   const [rows, setRows] = useState<Row[]>([]);
@@ -39,7 +39,8 @@ export function Suggestions({ items, materials, canManage, onApply, onSkip, onCr
     setRows([...kept, ...items.filter((item) => !rows.some((row) => row.key === suggestionKey(item))).map((item) => ({ key: suggestionKey(item), item, leaving: false }))]);
   }
   const open = rows.some((row) => !row.leaving);
-  const closing = rows.length > 0 && !open;
+  // Warnings stay up after every row is taken: they name labels nobody has entered yet.
+  const closing = rows.length > 0 && !open && !warnings.length;
 
   useEffect(() => {
     if (!closing && !rows.some((row) => row.leaving)) return;
@@ -50,7 +51,7 @@ export function Suggestions({ items, materials, canManage, onApply, onSkip, onCr
   // With reduced motion there is no animationend to wait for.
   useEffect(() => { if (open && reduced()) panel.current?.scrollIntoView({ block: "nearest" }); }, [open]);
 
-  if (!rows.length) return null;
+  if (!rows.length && !warnings.length) return null;
   const active = materials.filter((material) => material.is_active);
   const leave = (picked: Row[], act: (items: Suggestion[]) => void) => {
     const keys = new Set(picked.map((row) => row.key));
@@ -65,11 +66,13 @@ export function Suggestions({ items, materials, canManage, onApply, onSkip, onCr
       className={cn("scroll-mb-28 scroll-mt-24 grid grid-rows-[1fr]", closing ? "animate-panel-out motion-reduce:animate-none" : "animate-panel-in motion-reduce:animate-none")}>
       <div className="min-h-0 overflow-hidden">
         <div className="rounded-xl border border-info-border bg-info-bg p-4">
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <p className="flex min-w-0 flex-1 items-center gap-2 font-semibold text-info-fg"><Sparkles className="h-4 w-4 shrink-0" />Bản vẽ có {pending.length} việc gợi ý - Tham khảo</p>
-            <Button disabled={!pending.length} onClick={() => leave(pending, (picked) => onApply(picked, true))}>Thêm tất cả</Button>
-          </div>
-          <ul className="mt-2">
+          {rows.length > 0 && (
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+              <p className="flex min-w-0 flex-1 items-center gap-2 font-semibold text-info-fg"><Sparkles className="h-4 w-4 shrink-0" />Bản vẽ có {pending.length} việc gợi ý - Tham khảo</p>
+              <Button disabled={!pending.length} onClick={() => leave(pending, (picked) => onApply(picked, true))}>Thêm tất cả</Button>
+            </div>
+          )}
+          <ul className={cn(rows.length > 0 && "mt-2")}>
             {rows.map((row) => {
               const { item } = row;
               const match = findMaterial(active, item.material);
@@ -83,7 +86,8 @@ export function Suggestions({ items, materials, canManage, onApply, onSkip, onCr
                         <span className="shrink-0 font-semibold tabular-nums">{formatMm(item.thickness)}</span>
                         <span className="shrink-0 tabular-nums text-muted-foreground">× {item.quantity}</span>
                       </p>
-                      {!match && (
+                      {item.warnings && <span className="text-sm text-warning-fg">{item.warnings.join(" · ")}</span>}
+                      {!match && !item.warnings && (
                         <span className="text-sm text-warning-fg">
                           chưa có trong danh mục{canManage && <button type="button" disabled={creating} className="ml-2 font-semibold text-accent underline disabled:opacity-50" onClick={() => { setError(""); setCreating(true); onCreateMaterial(item.material).catch((failure) => setError(errorText(failure))).finally(() => setCreating(false)); }}>Thêm chất liệu</button>}
                         </span>
@@ -98,6 +102,11 @@ export function Suggestions({ items, materials, canManage, onApply, onSkip, onCr
               );
             })}
           </ul>
+          {warnings.length > 0 && (
+            <ul className={cn("space-y-1 text-sm text-warning-fg", rows.length > 0 && "mt-2 border-t border-info-border/60 pt-2")}>
+              {warnings.map((warning) => <li key={warning} className="flex gap-2"><TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" />{warning}</li>)}
+            </ul>
+          )}
           {error && <p role="alert" className="mt-2 text-sm font-medium text-danger-fg">{error}</p>}
         </div>
       </div>
