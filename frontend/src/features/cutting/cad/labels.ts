@@ -129,14 +129,28 @@ export function suggestFromTexts(texts: TextItem[]): Reading {
   const labels = texts.flatMap(readText);
   const warnings: string[] = [];
 
-  // "sl:4" written apart from "thép 12" on the same part: pair a lone quantity with the nearest lone spec.
+  // "sl:4" written apart from "thép 12" on the same part: pair a lone quantity with the spec stacked next to it.
   const specs = labels.filter((label) => label.thickness && !label.quantity);
-  for (const label of labels.filter((item) => item.quantity && !item.thickness)) {
-    const near = specs.filter((spec) => !spec.quantity && distance(spec.at, label.at) <= 10 * Math.max(spec.at.h, label.at.h, 1))
+  const lone = labels.filter((item) => item.quantity && !item.thickness);
+  for (const label of lone) {
+    const near = specs.filter((spec) => !spec.quantity && distance(spec.at, label.at) <= 3 * Math.max(spec.at.h, label.at.h, 1))
       .sort((a, b) => distance(a.at, label.at) - distance(b.at, label.at))[0];
     if (!near) continue;
     near.quantity = label.quantity;
     label.quantity = undefined;
+  }
+  // "THÉP TẤM 10MM" heads a band of parts labelled only "Chi tiết 3, SL: 20": the nearest heading above,
+  // the closest one sideways when several sit on that row.
+  const headings = specs.filter((spec) => !spec.quantity);
+  for (const label of lone.filter((item) => item.quantity)) {
+    const above = headings.filter((spec) => spec.at.y > label.at.y);
+    const row = Math.min(...above.map((spec) => spec.at.y));
+    const heading = above.filter((spec) => spec.at.y - row <= 2 * Math.max(spec.at.h, 1))
+      .sort((a, b) => Math.abs(a.at.x - label.at.x) - Math.abs(b.at.x - label.at.x))[0];
+    if (!heading) continue;
+    label.material ??= heading.material;
+    label.thickness = heading.thickness;
+    label.range = heading.range;
   }
 
   // A bent part is drawn twice; only its flat pattern ("trải phôi <name>") is cut.

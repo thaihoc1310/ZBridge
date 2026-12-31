@@ -10,6 +10,7 @@ export function extractDxfTexts(dxf: string): TextItem[] {
   let entity = "";
   let chunks: string[] = [];
   let x = 0, y = 0, h = 0;
+  let embedded = false;
   const flush = () => {
     if (entity === "TEXT" || entity === "MTEXT") {
       const text = stripMtext(chunks.join(""), "\n").trim();
@@ -17,6 +18,7 @@ export function extractDxfTexts(dxf: string): TextItem[] {
     }
     chunks = [];
     x = y = h = 0;
+    embedded = false;
   };
   for (let i = 0; i + 1 < lines.length; i += 2) {
     const code = lines[i].trim();
@@ -30,6 +32,8 @@ export function extractDxfTexts(dxf: string): TextItem[] {
     if (code === "2" && entity === "SECTION") inEntities = value.trim() === "ENTITIES";
     if (!inEntities) continue;
     if (code === "3" || code === "1") chunks.push(value);
+    else if (code === "101") embedded = true; // MTEXT "Embedded Object" repeats 10/20/40 with other meanings
+    else if (embedded) continue;
     else if (code === "10") x = Number(value);
     else if (code === "20") y = Number(value);
     else if (code === "40") h = Number(value);

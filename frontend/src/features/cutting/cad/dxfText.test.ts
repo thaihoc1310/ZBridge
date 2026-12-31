@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { materialKey } from "../materials.ts";
 import { decodeDxf } from "./decode.ts";
-import { combineDrawings, stripMtext, suggestFromDxf, type Suggestion } from "./dxfText.ts";
+import { combineDrawings, extractDxfTexts, stripMtext, suggestFromDxf, type Suggestion } from "./dxfText.ts";
 import { suggestFromTexts, type TextItem } from "./labels.ts";
 
 const load = (name: string) => readFileSync(new URL(`./__fixtures__/${name}`, import.meta.url), "utf8");
@@ -101,6 +101,16 @@ test("headings, lone specs and quantities written apart", () => {
   // "sl:4" right above "thép 12" on the same part.
   const split = read({ text: "sl:4", x: 0, y: 10, h: 5 }, { text: "thép 12", x: 0, y: 2, h: 5 }, { text: "sl:8", x: 500, y: 10, h: 5 }, { text: "thép 10 mm", x: 500, y: 2, h: 5 });
   assert.deepEqual(split.items.map(line), ["THÉP CT3|12|4", "THÉP CT3|10|8"]);
+  // Bands of parts under "THÉP TẤM <t> MM" headings, the parts only numbered: each part takes the heading above it.
+  const at = (text: string, x: number, y: number, h = 80) => ({ text, x, y, h });
+  const bands = read(
+    at("THÉP TẤM 3 MM", 0, 900, 100), at("Chi tiết 1\nSL: 08", 0, 0),
+    at("THÉP TẤM 6 MM", 30, -480, 100), at("Chi tiết 1\nSL: 02", 1300, -2800), at("Chi tiết 2\nSL: 01", 13700, -2800),
+    at("THÉP TẤM 10MM", 0, -3250, 100), at("Chi tiết 1\nSL: 04", -150, -4450), at("Chi tiết 6\nSL: 24", 4000, -4450, 595),
+  );
+  assert.deepEqual(bands.items.map(line), ["THÉP CT3|3|8", "THÉP CT3|6|3", "THÉP CT3|10|28"]);
+  assert.deepEqual(bands.warnings, []);
+  assert.ok(bands.items.every((item) => !item.warnings));
   // Notes and titles are not labels.
   assert.deepEqual(lines("Ghi chú: Hàn 2 miếng 10mm vào chân cột", "BẢN TRẢI PHÔI", "Cắt thuê inox 316 mm", "Số lượng"), []);
 });
@@ -115,6 +125,12 @@ test("what the engineer must check is reported", () => {
   assert.deepEqual(noMaterial.warnings, ["Bỏ qua «sl6» (2 chỗ): không đọc được độ dày"]);
   assert.deepEqual(read("SL 20c\ndày 25").items[0].warnings, ["không ghi vật liệu, tạm lấy THÉP CT3"]);
   assert.deepEqual(read("inox dày 5-6mm, SL: 40 chiếc").items[0].warnings, ["inox không ghi mác 201/304", "độ dày ghi 5-6mm, tạm lấy 5"]);
+});
+
+test("extractDxfTexts: an MTEXT's embedded object does not overwrite its position and height", () => {
+  const dxf = ["0", "SECTION", "2", "ENTITIES", "0", "MTEXT", "10", "5", "20", "-7", "40", "100", "1", "THÉP TẤM 3 MM",
+    "101", "Embedded Object", "10", "0", "20", "0", "40", "0", "0", "ENDSEC"].join("\n");
+  assert.deepEqual(extractDxfTexts(dxf), [{ text: "THÉP TẤM 3 MM", x: 5, y: -7, h: 100 }]);
 });
 
 test("combineDrawings: only the same drawing in both formats counts once", () => {
