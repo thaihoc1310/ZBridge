@@ -600,11 +600,13 @@ async def complete_structured(
     schema: type[BaseModel],
     model: str | None = None,
     images: tuple[str, ...] = (),
+    timeout: float | None = None,
 ) -> StructuredCompletion:
     """One schema-constrained call to the configured provider, shared by every
     classifier so prompts differ but transport, timeouts and quirks do not.
 
-    `images` are data URLs sent after the payload (the model reads pictures too)."""
+    `images` are data URLs sent after the payload (the model reads pictures too).
+    `timeout` overrides the per-attempt limit for callers someone is waiting on."""
     profile = _provider_profile()
     if not profile.api_key:
         raise RuntimeError(f"No API key configured for LLM_PROVIDER={settings.llm_provider}")
@@ -625,6 +627,7 @@ async def complete_structured(
         response_format=schema,
         extra_body=profile.extra_body,
         **profile.request_kwargs,
+        **({"timeout": timeout} if timeout else {}),
     )
     message = completion.choices[0].message
     parsed = message.parsed

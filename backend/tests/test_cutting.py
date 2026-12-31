@@ -1068,6 +1068,7 @@ async def test_an_unsure_drawing_is_read_by_the_ai_worker_and_polled(world, monk
         await cutting_ai.read_drawing(db, uuid.UUID(reading_id), image)  # a duplicate is a no-op
     assert model.await_count == 1
     assert model.await_args.kwargs["images"] == (image,)
+    assert model.await_args.kwargs["timeout"] == cutting_ai.READ_TIMEOUT_SECONDS
     done = (await w.eng.get(path)).json()
     assert done == {"status": "SUCCEEDED", "parts": [part | {"thickness_mm": 10.0}]}
 

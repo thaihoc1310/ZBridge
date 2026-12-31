@@ -27,6 +27,8 @@ logger = logging.getLogger("zbridge.cutting")
 READ_TASK = "zbridge.cutting.read_drawing"
 # A reading nobody waits for is not worth a model call: the form gives up long before this.
 TASK_EXPIRES_SECONDS = 120
+# Someone waits at the form; a reading usually takes 1-5 s. One retry makes the worst case ~30 s.
+READ_TIMEOUT_SECONDS = 15.0
 
 PROMPT = """You help read a drawing sent to a Vietnamese fiber-laser cutting shop.
 
@@ -87,7 +89,11 @@ async def read_drawing(db: AsyncSession, log_id: uuid.UUID, image: str) -> None:
         return
     try:
         result = await complete_structured(
-            log.request_payload, prompt=PROMPT, schema=_Reading, images=(image,)
+            log.request_payload,
+            prompt=PROMPT,
+            schema=_Reading,
+            images=(image,),
+            timeout=READ_TIMEOUT_SECONDS,
         )
     except Exception as exc:
         logger.warning("CUTTING_DRAWING_AI_FAILED log_id=%s error=%s", log_id, type(exc).__name__)

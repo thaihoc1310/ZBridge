@@ -7,6 +7,7 @@ export type AiAnswer = { status: "PROCESSING" | "SUCCEEDED" | "FAILED"; parts: A
 const POLL_MS = 1500;
 const GIVE_UP_MS = 90_000;
 const SNAPSHOT_MS = 30_000;
+const POLL_MISSES = 3;
 const lone = (text: string): TextItem => ({ text, x: 0, y: 0, h: 0 });
 const numbers = (text: string) => (searchKey(text).match(/\d+(?:[.,]\d+)?/g) ?? []).map((n) => Number(n.replace(",", ".")));
 const itemKey = (item: Suggestion) => `${item.material}|${item.thickness}`;
@@ -64,11 +65,13 @@ export async function readWithAi(fileName: string, dxf: string, texts: TextItem[
     const { id } = await api<{ id: string }>("/cutting/drawing-readings", {
       method: "POST", body: JSON.stringify({ file_name: fileName, image: shot.image, texts: shot.texts }),
     });
-    for (const until = Date.now() + GIVE_UP_MS; Date.now() < until;) {
+    // A lost poll (network blip, deploy) is skipped; a few in a row means the server is gone.
+    for (let until = Date.now() + GIVE_UP_MS, misses = 0; Date.now() < until && misses < POLL_MISSES;) {
       await new Promise((resolve) => setTimeout(resolve, POLL_MS));
-      const answer = await api<AiAnswer>(`/cutting/drawing-readings/${id}`);
-      if (answer.status === "SUCCEEDED") return fromAi(answer, texts);
-      if (answer.status === "FAILED") return null;
+      const answer = await api<AiAnswer>(`/cutting/drawing-readings/${id}`).catch(() => null);
+      misses = answer ? 0 : misses + 1;
+      if (answer?.status === "SUCCEEDED") return fromAi(answer, texts);
+      if (answer?.status === "FAILED") return null;
     }
   } catch {
     // Suggestions are best effort: the label reader's result stands.
