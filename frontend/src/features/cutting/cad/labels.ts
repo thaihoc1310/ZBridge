@@ -3,7 +3,8 @@ import { searchKey } from "../materials.ts";
 // Reads the hand-typed part labels of a drawing ("Thép CT3 dày 5mm, SL: 6", "TÔN 8LY; SL: 04",
 // "sus 304, 4mm, 24 t", "THÉP 10MM = 36", "Tấm 1390x780x10, SL=1"...) into cutting lines.
 
-export type Suggestion = { material: string; thickness: number; quantity: number; note?: string; warnings?: string[] };
+/** `ai`: read by the model from a picture of the drawing (the label reader was unsure). */
+export type Suggestion = { material: string; thickness: number; quantity: number; note?: string; warnings?: string[]; ai?: boolean };
 /** A text of the drawing's model space; x/y/h place it, for labels split over two texts. */
 export type TextItem = { text: string; x: number; y: number; h: number };
 export type Reading = { items: Suggestion[]; warnings: string[] };
@@ -201,6 +202,7 @@ export function addTo(merged: Map<string, Suggestion>, item: Suggestion) {
   if (!into) { merged.set(key, { ...item }); return; }
   into.quantity += item.quantity;
   into.note ??= item.note;
+  if (item.ai) into.ai = true;
   const warnings = [...new Set([...(into.warnings ?? []), ...(item.warnings ?? [])])];
   if (warnings.length) into.warnings = warnings;
 }

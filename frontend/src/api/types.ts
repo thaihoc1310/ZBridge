@@ -121,7 +121,7 @@ export type ModelCallLog = {
   id: string;
   customer_id: string | null;
   customer_name: string;
-  trigger: "MENTION" | "PRICE_INQUIRY" | "PAYMENT_CONFIRMATION";
+  trigger: "MENTION" | "PRICE_INQUIRY" | "PAYMENT_CONFIRMATION" | "CUTTING_DRAWING";
   provider: string;
   model: string;
   request_payload: Record<string, unknown>;

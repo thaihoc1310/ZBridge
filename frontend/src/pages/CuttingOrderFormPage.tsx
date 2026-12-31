@@ -93,10 +93,20 @@ function Form({ order, source, onReload }: { order?: CuttingOrder; source?: Cutt
   });
   const onDrawing = useCallback((key: string, file: File) => {
     if (file.size > 10 * 1024 * 1024) return; // parsing runs on the main thread; suggestions are optional
-    void suggestFromFile(file).then((reading) => setDrawings((prev) => new Map(prev).set(key, { kind: /\.dwg$/i.test(file.name) ? "dwg" : "dxf", ...reading })));
+    const kind = /\.dwg$/i.test(file.name) ? "dwg" : "dxf";
+    const set = (drawing: Drawing) => setDrawings((prev) => new Map(prev).set(key, drawing));
+    void suggestFromFile(file).then(async ({ ai, ...reading }) => {
+      if (!ai) return set({ kind, ...reading });
+      // The label reader was unsure: the AI looks at the drawing, and its reading replaces this one.
+      set({ kind, ...reading, pending: true });
+      const better = await ai();
+      set(better ? { kind, ...better } : { kind, ...reading, warnings: [...reading.warnings, `${file.name}: AI chưa đọc được bản vẽ, đang dùng kết quả đọc thường`] });
+    });
   }, []);
   const files = useUploads(order?.files ?? [], onDrawing);
-  const reading = useMemo(() => combineDrawings(files.uploads.flatMap((item) => drawings.get(item.key) ?? [])), [drawings, files.uploads]);
+  const current = useMemo(() => files.uploads.flatMap((item) => drawings.get(item.key) ?? []), [drawings, files.uploads]);
+  const reading = useMemo(() => combineDrawings(current.filter((drawing) => !drawing.pending)), [current]);
+  const looking = current.some((drawing) => drawing.pending);
   const found = useMemo(() => reading.items
     .map((item) => ({ ...item, quantity: item.quantity - (applied.get(suggestionKey(item)) ?? 0) }))
     .filter((item) => item.quantity > 0), [reading, applied]);
@@ -243,7 +253,7 @@ function Form({ order, source, onReload }: { order?: CuttingOrder; source?: Cutt
           <Section title="Bản vẽ" note={inProgress ? "Đã có người nhận việc: thay bản vẽ thì thợ đang cắt sẽ thấy bản mới." : source ? `Đã chép các việc chưa cắt xong của ${source.code}; bản vẽ cũ không chép sang — tải bản vẽ mới lên.` : "Tệp DXF/DWG có ghi chú dạng “Inox 304 dày 2mm, SL:2” sẽ được tự đọc thành việc cắt."}>
             <UploadZone uploads={files.uploads} onAdd={files.add} onRemove={files.remove} onRetry={files.retry} onView={setViewing} />
             <div className="mt-3 empty:hidden">
-              <Suggestions items={found} warnings={reading.warnings} materials={materials.data ?? []} canManage={canManage} onApply={apply} onSkip={take} onCreateMaterial={async (name) => { await createMaterial.mutateAsync(name); }} />
+              <Suggestions items={found} warnings={reading.warnings} looking={looking} materials={materials.data ?? []} canManage={canManage} onApply={apply} onSkip={take} onCreateMaterial={async (name) => { await createMaterial.mutateAsync(name); }} />
             </div>
           </Section>
 

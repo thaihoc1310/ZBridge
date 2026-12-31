@@ -77,6 +77,8 @@ class MentionFollowupTrigger(enum.StrEnum):
     PRICE_INQUIRY = "PRICE_INQUIRY"
     #: Only ever on a ModelCallLog: the AI check behind a payment notice.
     PAYMENT_CONFIRMATION = "PAYMENT_CONFIRMATION"
+    #: Only ever on a ModelCallLog: the AI reading of a cutting drawing.
+    CUTTING_DRAWING = "CUTTING_DRAWING"
 
 
 class PaymentConfirmationStatus(enum.StrEnum):

@@ -1013,3 +1013,77 @@ async def test_order_day_priority_note_walk_in_and_filters(world) -> None:
     )
     linked = revise_body(current, customer_id=str(w.ids["c1"]), customer_name="x")
     assert (await w.eng.post(f"{base}/revise", json=linked)).status_code == 422
+
+
+async def test_an_unsure_drawing_is_read_by_the_ai_worker_and_polled(world, monkeypatch) -> None:
+    from unittest.mock import AsyncMock, MagicMock
+
+    from app.models import ModelCallLog
+    from app.services import cutting_ai
+    from app.services.mention_classifier import StructuredCompletion
+
+    w = world
+    sent = MagicMock()
+    monkeypatch.setattr(cutting_ai.celery_app, "send_task", sent)
+    image = "data:image/png;base64,iVBORw0KGgo="
+    texts = [
+        {"id": "t1", "text": "THÉP TẤM 10MM", "x": 40, "y": 20},
+        {"id": "t2", "text": "Chi tiết 1\nSL: 04", "x": 60, "y": 300},
+    ]
+    body = {"file_name": "ban-ve.dwg", "image": image, "texts": texts}
+    # Only engineers (cutting:write) ask; the picture must be an image data URL.
+    await error(await w.c1.post("/api/cutting/drawing-readings", json=body), 403, "FORBIDDEN")
+    bad = await w.eng.post("/api/cutting/drawing-readings", json=body | {"image": "javascript:x"})
+    assert bad.status_code == 422
+
+    started = await w.eng.post("/api/cutting/drawing-readings", json=body)
+    assert started.status_code == 202, started.text
+    reading_id = started.json()["id"]
+    assert sent.call_args.args == (cutting_ai.READ_TASK,)
+    assert sent.call_args.kwargs["args"] == [reading_id, image]
+    path = f"/api/cutting/drawing-readings/{reading_id}"
+    assert (await w.eng.get(path)).json() == {"status": "PROCESSING", "parts": []}
+    async with w.factory() as db:
+        log = await db.get(ModelCallLog, uuid.UUID(reading_id))
+        # The log keeps the texts, not the picture.
+        assert log.request_payload == {"file": "ban-ve.dwg", "texts": texts}
+
+    part = {
+        "quantity_text": "t2",
+        "spec_texts": ["t1"],
+        "thickness_mm": 10,
+        "quantity": 4,
+    }
+    model = AsyncMock(
+        return_value=StructuredCompletion(
+            parsed=cutting_ai._Reading(parts=[part]),
+            input_tokens=3000,
+            output_tokens=200,
+            latency_ms=5400,
+        )
+    )
+    monkeypatch.setattr(cutting_ai, "complete_structured", model)
+    async with w.factory() as db:
+        await cutting_ai.read_drawing(db, uuid.UUID(reading_id), image)
+        await cutting_ai.read_drawing(db, uuid.UUID(reading_id), image)  # a duplicate is a no-op
+    assert model.await_count == 1
+    assert model.await_args.kwargs["images"] == (image,)
+    done = (await w.eng.get(path)).json()
+    assert done == {"status": "SUCCEEDED", "parts": [part | {"thickness_mm": 10.0}]}
+
+    # A model error ends the reading; the form then keeps its own result.
+    second = (await w.eng.post("/api/cutting/drawing-readings", json=body)).json()["id"]
+    monkeypatch.setattr(cutting_ai, "complete_structured", AsyncMock(side_effect=TimeoutError()))
+    async with w.factory() as db:
+        await cutting_ai.read_drawing(db, uuid.UUID(second), image)
+    failed = await w.eng.get(f"/api/cutting/drawing-readings/{second}")
+    assert failed.json()["status"] == "FAILED"
+    await error(await w.eng.get(f"/api/cutting/drawing-readings/{uuid.uuid4()}"), 404, "NOT_FOUND")
+
+
+def test_the_drawing_reading_is_routed_to_the_ai_worker() -> None:
+    # Misrouted, it would run on celery-worker (no model key) and quietly fail.
+    from app.celery_app import celery_app
+    from app.services.cutting_ai import READ_TASK
+
+    assert celery_app.amqp.router.route({}, READ_TASK)["queue"].name == "ai"

@@ -27,6 +27,9 @@ from app.schemas.cutting import (
     ClaimRequest,
     CompleteRequest,
     CustomerOption,
+    DrawingReading,
+    DrawingReadRequest,
+    DrawingReadStarted,
     EventResponse,
     FileResponse,
     MaterialCreate,
@@ -40,6 +43,7 @@ from app.schemas.cutting import (
     StopRequest,
     Worker,
 )
+from app.services import cutting_ai
 from app.services import cutting_service as service
 
 router = APIRouter(prefix="/cutting", tags=["cutting"])
@@ -134,6 +138,26 @@ async def download_file(
     return FileDownload(
         path, media_type="application/octet-stream", headers=service.download_headers(name)
     )
+
+
+@router.post(
+    "/drawing-readings", response_model=DrawingReadStarted, status_code=status.HTTP_202_ACCEPTED
+)
+async def start_drawing_reading(
+    body: DrawingReadRequest,
+    db: AsyncSession = Depends(get_db),
+    _actor: User = Depends(can_write),
+) -> DrawingReadStarted:
+    return DrawingReadStarted(id=await cutting_ai.start_reading(db, body))
+
+
+@router.get("/drawing-readings/{reading_id}", response_model=DrawingReading)
+async def drawing_reading(
+    reading_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    _actor: User = Depends(can_write),
+) -> DrawingReading:
+    return await cutting_ai.get_reading(db, reading_id)
 
 
 @router.get("/orders", response_model=OrderListResponse)

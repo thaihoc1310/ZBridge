@@ -13,6 +13,7 @@ celery_app = Celery(
     broker=settings.redis_url,
     include=[
         "app.tasks.alert_tasks",
+        "app.tasks.cutting_tasks",
         "app.tasks.debt_reminder_tasks",
         "app.tasks.drive_conversion_tasks",
         "app.tasks.maintenance_tasks",
@@ -34,6 +35,7 @@ celery_app.conf.update(
         "zbridge.alerts.*": {"queue": "alerts"},
         "zbridge.mentions.classify": {"queue": "ai"},
         "zbridge.debt_payments.classify": {"queue": "ai"},
+        "zbridge.cutting.read_drawing": {"queue": "ai"},
         "zbridge.drive.*": {"queue": "drive"},
     },
     task_ignore_result=True,

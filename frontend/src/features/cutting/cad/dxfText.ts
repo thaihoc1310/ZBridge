@@ -62,7 +62,8 @@ export const suggestFromDxf = (dxf: string): Reading => suggestFromTexts(extract
 
 const signature = (items: Suggestion[]) => items.map((item) => `${item.material}|${item.thickness}|${item.quantity}|${item.note ?? ""}`).sort().join(";");
 
-export type Drawing = Reading & { kind: "dxf" | "dwg" };
+/** `pending`: the AI is still reading it; its own reading is not offered meanwhile. */
+export type Drawing = Reading & { kind: "dxf" | "dwg"; pending?: boolean };
 
 /** Per-file readings -> one. A drawing equal to an earlier unmatched one of the OTHER format is the same drawing (paired 1:1, counted once); same-format files sum. */
 export function combineDrawings(drawings: Drawing[]): Reading {
