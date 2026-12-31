@@ -247,3 +247,37 @@ class StopRequest(BaseModel):
     recalled_by: Person | None
     recalled_at: datetime
     lines: list[StopLine]
+
+
+class DrawingText(BaseModel):
+    id: str = Field(min_length=1, max_length=12)
+    text: str = Field(max_length=1000)
+    x: int
+    y: int
+
+
+class DrawingReadRequest(BaseModel):
+    """A drawing the label reader was unsure about: its picture and its texts."""
+
+    file_name: str = Field(min_length=1, max_length=255)
+    # About 4 MB of PNG at most; a 2000 px line drawing is a few hundred KB.
+    image: str = Field(
+        max_length=5_500_000, pattern=r"^data:image/(png|jpeg);base64,[A-Za-z0-9+/=]+$"
+    )
+    texts: list[DrawingText] = Field(max_length=600)
+
+
+class DrawingReadStarted(BaseModel):
+    id: uuid.UUID
+
+
+class DrawingPart(BaseModel):
+    quantity_text: str
+    spec_texts: list[str]
+    thickness_mm: float
+    quantity: int
+
+
+class DrawingReading(BaseModel):
+    status: Literal["PROCESSING", "SUCCEEDED", "FAILED"]
+    parts: list[DrawingPart] = []

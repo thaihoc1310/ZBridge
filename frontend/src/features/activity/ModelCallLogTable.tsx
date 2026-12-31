@@ -36,6 +36,9 @@ function records(value: unknown): Array<Record<string, unknown>> {
 }
 
 const isPayment = (entry: ModelCallLog) => entry.trigger === "PAYMENT_CONFIRMATION";
+const TRIGGER_LABEL: Partial<Record<ModelCallLog["trigger"], string>> = {
+  PRICE_INQUIRY: "Hỏi báo giá", PAYMENT_CONFIRMATION: "Xác nhận thanh toán", CUTTING_DRAWING: "Đọc bản vẽ phiếu cắt",
+};
 
 function conversation(entry: ModelCallLog): ConversationMessage[] {
   if (isPayment(entry)) {
@@ -201,7 +204,7 @@ export function ModelCallLogTable({ data, loading, page, onPageChange }: Props) 
               || "Không có text";
             return <tr key={entry.id} className="border-b border-border align-top last:border-0 hover:bg-accent-soft/50">
               <td className="px-5 py-4 text-xs text-muted-foreground">{formatDate(entry.created_at)}<span className="mt-1 block font-mono text-xs">{entry.latency_ms == null ? "—" : `${entry.latency_ms} ms`}</span></td>
-              <td className="min-w-0 px-5 py-4">{entry.customer_id ? <Link to={`/customers/${entry.customer_id}`} className="break-words text-sm font-semibold hover:text-accent">{entry.customer_name}</Link> : <span className="break-words text-sm font-semibold">{entry.customer_name}</span>}<span className="mt-1 block text-xs text-muted-foreground">{entry.trigger === "PRICE_INQUIRY" ? "Hỏi báo giá" : entry.trigger === "PAYMENT_CONFIRMATION" ? "Xác nhận thanh toán" : "Tag tên"}</span></td>
+              <td className="min-w-0 px-5 py-4">{entry.customer_id ? <Link to={`/customers/${entry.customer_id}`} className="break-words text-sm font-semibold hover:text-accent">{entry.customer_name}</Link> : <span className="break-words text-sm font-semibold">{entry.customer_name}</span>}<span className="mt-1 block text-xs text-muted-foreground">{TRIGGER_LABEL[entry.trigger] ?? "Tag tên"}</span></td>
               <td className="min-w-0 px-5 py-4"><p className="truncate text-xs font-semibold" title={entry.model}>{entry.model}</p><p className="mt-1 font-mono text-xs text-muted-foreground">{entry.provider}</p><p className="mt-2 text-xs text-muted-foreground">{entry.input_tokens ?? "—"} in · {entry.output_tokens ?? "—"} out</p></td>
               <RequestPayloadCell payload={entry.request_payload} preview={currentText} messageCount={messages.length} />
               <td className="min-w-0 px-5 py-4">

@@ -599,18 +599,28 @@ async def complete_structured(
     prompt: str,
     schema: type[BaseModel],
     model: str | None = None,
+    images: tuple[str, ...] = (),
 ) -> StructuredCompletion:
     """One schema-constrained call to the configured provider, shared by every
-    classifier so prompts differ but transport, timeouts and quirks do not."""
+    classifier so prompts differ but transport, timeouts and quirks do not.
+
+    `images` are data URLs sent after the payload (the model reads pictures too)."""
     profile = _provider_profile()
     if not profile.api_key:
         raise RuntimeError(f"No API key configured for LLM_PROVIDER={settings.llm_provider}")
     started = perf_counter()
+    text = json.dumps(payload, ensure_ascii=False)
+    content = (
+        [{"type": "text", "text": text}]
+        + [{"type": "image_url", "image_url": {"url": url}} for url in images]
+        if images
+        else text
+    )
     completion = await _shared_client(profile).chat.completions.parse(
         model=model or settings.llm_model,
         messages=[
             {"role": "system", "content": prompt},
-            {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
+            {"role": "user", "content": content},
         ],
         response_format=schema,
         extra_body=profile.extra_body,

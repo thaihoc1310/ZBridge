@@ -1,4 +1,4 @@
-import { Sparkles, TriangleAlert } from "lucide-react";
+import { LoaderCircle, Sparkles, TriangleAlert } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../../../components/ui/Button";
 import { cn } from "../../../lib/cn";
@@ -22,9 +22,9 @@ const EXIT_MS = 250;
 const reduced = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 type Row = { key: string; item: Suggestion; leaving: boolean };
 
-/** Items found in the drawings; every việc is confirmed (Thêm) or dropped (Bỏ qua) by the user. `warnings`: what the reader could not take. */
-export function Suggestions({ items, warnings = [], materials, canManage, onApply, onSkip, onCreateMaterial }: {
-  items: Suggestion[]; warnings?: string[]; materials: Material[]; canManage: boolean; onApply: (items: Suggestion[], all: boolean) => void; onSkip: (items: Suggestion[]) => void; onCreateMaterial: (name: string) => Promise<void>;
+/** Items found in the drawings; every việc is confirmed (Thêm) or dropped (Bỏ qua) by the user. `warnings`: what the reader could not take; `looking`: the AI is still reading a drawing. */
+export function Suggestions({ items, warnings = [], looking = false, materials, canManage, onApply, onSkip, onCreateMaterial }: {
+  items: Suggestion[]; warnings?: string[]; looking?: boolean; materials: Material[]; canManage: boolean; onApply: (items: Suggestion[], all: boolean) => void; onSkip: (items: Suggestion[]) => void; onCreateMaterial: (name: string) => Promise<void>;
 }) {
   // Rows that were just added/skipped stay mounted while they collapse.
   const [rows, setRows] = useState<Row[]>([]);
@@ -40,7 +40,7 @@ export function Suggestions({ items, warnings = [], materials, canManage, onAppl
   }
   const open = rows.some((row) => !row.leaving);
   // Warnings stay up after every row is taken: they name labels nobody has entered yet.
-  const closing = rows.length > 0 && !open && !warnings.length;
+  const closing = rows.length > 0 && !open && !warnings.length && !looking;
 
   useEffect(() => {
     if (!closing && !rows.some((row) => row.leaving)) return;
@@ -51,7 +51,7 @@ export function Suggestions({ items, warnings = [], materials, canManage, onAppl
   // With reduced motion there is no animationend to wait for.
   useEffect(() => { if (open && reduced()) panel.current?.scrollIntoView({ block: "nearest" }); }, [open]);
 
-  if (!rows.length && !warnings.length) return null;
+  if (!rows.length && !warnings.length && !looking) return null;
   const active = materials.filter((material) => material.is_active);
   const leave = (picked: Row[], act: (items: Suggestion[]) => void) => {
     const keys = new Set(picked.map((row) => row.key));
@@ -72,6 +72,11 @@ export function Suggestions({ items, warnings = [], materials, canManage, onAppl
               <Button disabled={!pending.length} onClick={() => leave(pending, (picked) => onApply(picked, true))}>Thêm tất cả</Button>
             </div>
           )}
+          {looking && (
+            <p className={cn("flex items-center gap-2 text-sm font-medium text-info-fg", rows.length > 0 && "mt-2")}>
+              <LoaderCircle className="h-4 w-4 shrink-0 animate-spin motion-reduce:animate-none" />AI đang xem bản vẽ, chờ chút để có gợi ý…
+            </p>
+          )}
           <ul className={cn(rows.length > 0 && "mt-2")}>
             {rows.map((row) => {
               const { item } = row;
@@ -85,6 +90,7 @@ export function Suggestions({ items, warnings = [], materials, canManage, onAppl
                         <span className="min-w-0 truncate">{match?.name ?? item.material}</span>
                         <span className="shrink-0 font-semibold tabular-nums">{formatMm(item.thickness)}</span>
                         <span className="shrink-0 tabular-nums text-muted-foreground">× {item.quantity}</span>
+                        {item.ai && <span className="shrink-0 text-sm text-muted-foreground">· AI đọc</span>}
                       </p>
                       {item.warnings && <span className="text-sm text-warning-fg">{item.warnings.join(" · ")}</span>}
                       {!match && !item.warnings && (
@@ -103,7 +109,7 @@ export function Suggestions({ items, warnings = [], materials, canManage, onAppl
             })}
           </ul>
           {warnings.length > 0 && (
-            <ul className={cn("space-y-1 text-sm text-warning-fg", rows.length > 0 && "mt-2 border-t border-info-border/60 pt-2")}>
+            <ul className={cn("space-y-1 text-sm text-warning-fg", (rows.length > 0 || looking) && "mt-2 border-t border-info-border/60 pt-2")}>
               {warnings.map((warning) => <li key={warning} className="flex gap-2"><TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" />{warning}</li>)}
             </ul>
           )}
