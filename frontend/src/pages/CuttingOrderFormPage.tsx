@@ -100,7 +100,7 @@ function Form({ order, source, onReload }: { order?: CuttingOrder; source?: Cutt
       // The label reader was unsure: the AI looks at the drawing, and its reading replaces this one.
       set({ kind, ...reading, pending: true });
       const better = await ai();
-      set(better ? { kind, ...better } : { kind, ...reading, warnings: [...reading.warnings, `${file.name}: AI chưa đọc được bản vẽ, đang dùng kết quả đọc thường`] });
+      set(better ? { kind, ...better } : { kind, ...reading, warnings: [...reading.warnings, `${file.name}: AI không đọc được bản vẽ, gợi ý của bản vẽ này có thể sai, cần kiểm tra kỹ`] });
     });
   }, []);
   const files = useUploads(order?.files ?? [], onDrawing);
